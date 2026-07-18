@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Casino Royal Medal Pusher</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+
+    <div id="ui-layer">
+        <div class="header">
+            <div class="score-container">
+                <p class="score-label">Royal Balance</p>
+                <p class="score-value" id="medal-count">500</p>
+            </div>
+            <div class="logo">CASINO ROYAL</div>
+        </div>
+
+        <div class="controls-area">
+            <button class="btn-shoot" id="shoot-button">
+                BET 🪙
+                <span>SPIN GOLD</span>
+            </button>
+            <div class="help-text">画面をクリックするか「BET」ボタンで最高級ゴールドメダルを投入</div>
+        </div>
+    </div>
+
+    <div id="effect-container"></div>
+
+    <!-- Three.js (r128) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/BufferGeometryUtils.js"></script>
+    
+    <!-- 分割されたゲームロジックスクリプト -->
+    <script src="coin.js"></script>
+    <script src="cabinet.js"></script>
+    <script src="game.js"></script>
+</body>
+</html>
