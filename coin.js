@@ -7,7 +7,7 @@ class CoinManager {
         // 特殊効果メダル用を含んだ各種リッチマテリアルの定義
         this.materials = {
             gold: new THREE.MeshStandardMaterial({
-                color: 0xffd700,
+                color: 0xd6a53a,
                 metalness: 0.98,
                 roughness: 0.12,
                 clearcoat: 0.8,
@@ -15,21 +15,21 @@ class CoinManager {
                 envMapIntensity: 2.0
             }),
             red: new THREE.MeshStandardMaterial({
-                color: 0xff2222,
+                color: 0x9d2433,
                 metalness: 0.85,
                 roughness: 0.15,
                 clearcoat: 0.7,
                 clearcoatRoughness: 0.05
             }),
             green: new THREE.MeshStandardMaterial({
-                color: 0x22ff22,
+                color: 0x2f8f62,
                 metalness: 0.85,
                 roughness: 0.15,
                 clearcoat: 0.7,
                 clearcoatRoughness: 0.05
             }),
             blue: new THREE.MeshStandardMaterial({
-                color: 0x2222ff,
+                color: 0x315f7d,
                 metalness: 0.85,
                 roughness: 0.15,
                 clearcoat: 0.7,

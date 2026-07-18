@@ -13,6 +13,23 @@ let pusherDirection = 1;
 let medalScore = 500;
 const scoreEl = document.getElementById('medal-count');
 const effectContainer = document.getElementById('effect-container');
+const medalSoundSources = [
+    'sounds/coin1.mp3',
+    'sounds/coin2.mp3',
+    'sounds/coin3.mp3'
+];
+const medalSoundPool = medalSoundSources.map((src) => {
+    const audio = new Audio(src);
+    audio.preload = 'auto';
+    audio.volume = 0.45;
+    return audio;
+});
+let lastMedalSoundTime = 0;
+const bgm = new Audio('sounds/bgm-jazz.mp3');
+bgm.loop = true;
+bgm.preload = 'auto';
+bgm.volume = 0.22;
+let bgmStarted = false;
 
 // テーブルと物理領域サイズ
 const tableWidthBack = 4.0;   
@@ -38,14 +55,15 @@ function init() {
     const container = document.getElementById('canvas-container');
 
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x020d04); 
+    scene.background = null; 
     scene.fog = new THREE.FogExp2(0x020d04, 0.015);
 
     camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 100);
     camera.position.set(0, 9.2, 8.0);
     camera.lookAt(0, -1.8, -0.3);
 
-    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+    renderer.setClearColor(0x000000, 0);
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
@@ -68,6 +86,7 @@ function init() {
     window.addEventListener('resize', onWindowResize);
     
     window.addEventListener('pointerdown', (e) => {
+        startBgm();
         if (e.target.tagName !== 'BUTTON' && e.target.id !== 'ui-layer') {
             lastTargetXRatio = (e.clientX / window.innerWidth) * 2 - 1;
             shootCoin();
@@ -76,6 +95,7 @@ function init() {
 
     document.getElementById('shoot-button').addEventListener('click', (e) => {
         e.stopPropagation();
+        startBgm();
         shootCoin();
     });
 
@@ -100,15 +120,15 @@ function setupLighting() {
     dirLight.shadow.bias = -0.0001;
     scene.add(dirLight);
 
-    const purpleLight = new THREE.PointLight(0xff00ff, 6, 12);
+    const purpleLight = new THREE.PointLight(0x7c1f2e, 3.2, 12);
     purpleLight.position.set(-3.2, 2.5, -2.0);
     scene.add(purpleLight);
 
-    const cyanLight = new THREE.PointLight(0x00f0ff, 6, 12);
+    const cyanLight = new THREE.PointLight(0xd6a53a, 3.2, 12);
     cyanLight.position.set(3.2, 2.5, -2.0);
     scene.add(cyanLight);
 
-    const centerGoldLight = new THREE.PointLight(0xffcc00, 4.0, 10);
+    const centerGoldLight = new THREE.PointLight(0xf0c66a, 3.6, 10);
     centerGoldLight.position.set(0, 2.0, 1.8);
     scene.add(centerGoldLight);
 }
@@ -116,7 +136,7 @@ function setupLighting() {
 function createPusher() {
     const pusherGeo = new THREE.BoxGeometry(pusherWidth, pusherHeight, pusherLength);
     const pusherMat = new THREE.MeshStandardMaterial({
-        color: 0x165a2d, 
+        color: 0x123822, 
         roughness: 0.2,
         metalness: 0.8,
         clearcoat: 0.8
@@ -127,12 +147,32 @@ function createPusher() {
     pusher.receiveShadow = true;
     
     const neonGeo = new THREE.BoxGeometry(pusherWidth - 0.1, 0.1, 0.1);
-    const neonMat = new THREE.MeshBasicMaterial({ color: 0xff00bb });
+    const neonMat = new THREE.MeshBasicMaterial({ color: 0xd6a53a });
     const neon = new THREE.Mesh(neonGeo, neonMat);
     neon.position.set(0, 0.3, pusherLength / 2 + 0.05);
     pusher.add(neon);
 
     scene.add(pusher);
+}
+
+function playMedalSound(volume = 0.45, force = false) {
+    const now = Date.now();
+    if (!force && now - lastMedalSoundTime < 45) return;
+    lastMedalSoundTime = now;
+
+    const source = medalSoundPool[Math.floor(Math.random() * medalSoundPool.length)];
+    const sound = source.cloneNode();
+    sound.volume = volume;
+    sound.playbackRate = 0.96 + Math.random() * 0.08;
+    sound.play().catch(() => {});
+}
+
+function startBgm() {
+    if (bgmStarted) return;
+    bgmStarted = true;
+    bgm.play().catch(() => {
+        bgmStarted = false;
+    });
 }
 
 function createMedalData(coin, onPusher, type = 'gold', isGiant = false) {
@@ -189,6 +229,7 @@ function shootCoin() {
 
     medalScore--;
     updateUI();
+    playMedalSound(0.34, true);
 
     // 確率によって特殊メダルの出現を抽選（出現率を半分に調整：赤2.5%、緑1.5%、青2.0%）
     let type = 'gold';
@@ -283,9 +324,33 @@ function triggerWinEffect(text, x, y, color = '#ffd700') {
     floating.style.textShadow = `0 0 10px ${color}, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000`;
     effectContainer.appendChild(floating);
 
+    spawnSparkleBurst(x, y, color);
+
     setTimeout(() => {
         floating.remove();
     }, 1000);
+}
+
+function spawnSparkleBurst(x, y, color) {
+    const sparkleCount = 10;
+    for (let i = 0; i < sparkleCount; i++) {
+        const sparkle = document.createElement('span');
+        const angle = (Math.PI * 2 * i) / sparkleCount + Math.random() * 0.35;
+        const distance = 24 + Math.random() * 42;
+
+        sparkle.className = 'sparkle';
+        sparkle.style.left = `${x}px`;
+        sparkle.style.top = `${y}px`;
+        sparkle.style.background = color;
+        sparkle.style.setProperty('--spark-x', `${Math.cos(angle) * distance}px`);
+        sparkle.style.setProperty('--spark-y', `${Math.sin(angle) * distance}px`);
+
+        effectContainer.appendChild(sparkle);
+
+        setTimeout(() => {
+            sparkle.remove();
+        }, 700);
+    }
 }
 
 function onWindowResize() {
@@ -591,20 +656,21 @@ function updatePhysics() {
                     effectText = `+100 JACKPOT!`;
                 } else if (m.type === 'red') {
                     effectText = `+2 RED CHANCE!`;
-                    effectColor = '#ff4444';
+                    effectColor = '#c33a3f';
                     triggerRedEffect();
                 } else if (m.type === 'green') {
                     effectText = `+2 GIANT DROP!`;
-                    effectColor = '#44ff44';
+                    effectColor = '#2f8f62';
                     triggerGreenEffect();
                 } else if (m.type === 'blue') {
                     effectText = `+2 SIDE GUARD!`;
-                    effectColor = '#4444ff';
+                    effectColor = '#3f6f91';
                     triggerBlueEffect();
                 }
 
+                playMedalSound(m.isGiant ? 0.65 : 0.48);
                 triggerWinEffect(effectText, screenPos.x, screenPos.y, effectColor);
-
+                
                 m.isWinFalling = true;
                 m.onPusher = false;
                 
