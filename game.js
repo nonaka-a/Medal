@@ -644,7 +644,7 @@ function updatePhysics() {
         if (m.mesh.position.z > tableFrontEdge - 0.1 && !m.isFalling && !m.isWinFalling) {
             if (m.mesh.position.x >= -tableWidthFront / 2 && m.mesh.position.x <= tableWidthFront / 2) {
                 
-                let addScore = m.isGiant ? 100 : 2;
+                let addScore = m.isGiant ? 100 : 1;
                 medalScore += addScore;
                 updateUI();
                 
@@ -655,15 +655,15 @@ function updatePhysics() {
                 if (m.isGiant) {
                     effectText = `+100 JACKPOT!`;
                 } else if (m.type === 'red') {
-                    effectText = `+2 RED CHANCE!`;
+                    effectText = `+1 RED CHANCE!`;
                     effectColor = '#c33a3f';
                     triggerRedEffect();
                 } else if (m.type === 'green') {
-                    effectText = `+2 GIANT DROP!`;
+                    effectText = `+1 GIANT DROP!`;
                     effectColor = '#2f8f62';
                     triggerGreenEffect();
                 } else if (m.type === 'blue') {
-                    effectText = `+2 SIDE GUARD!`;
+                    effectText = `+1 SIDE GUARD!`;
                     effectColor = '#3f6f91';
                     triggerBlueEffect();
                 }
