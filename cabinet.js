@@ -1,61 +1,80 @@
-// カジノベースのリッチな3D筐体モデル生成（2段構造：奥平行上段・手前台形下段・手前穴完全奈落設計）
-function createRichCabinet(scene) {
+// 日本のゲーセン風ネオン・サイバー／ファンタジー大型プッシャー筐体モデル
+function createRichCabinet(scene, panelTexture = null) {
     const cabinetGroup = new THREE.Group();
 
-    // テーブルの寸法設定
-    const tLength = 6.5; 
-    const tWidthBack = 4.0;  // 奥側の幅（上段はすべてこの幅4.0で固定）
-    const tWidthFront = 5.2; // 手前側の幅
-    const tHeight = 0.5;     // テーブルの厚み
+    // テーブル寸法（物理演算座標と完全一致）
+    const tLength = 6.5;
+    const tWidthBack = 4.0;
+    const tWidthFront = 5.2;
+    const tHeight = 0.5;
 
-    // 分割ライン（上段と下段の境界。Z = -1.2 付近でプッシャーの可動域をカバー）
     const splitZ = -1.2;
     const zHalf = tLength / 2; // 3.25
+    const lenUpper = Math.abs(-zHalf - splitZ); // 2.05
+    const lenLower = Math.abs(zHalf - splitZ);  // 4.45
 
-    // 上段の長さと下段の長さ
-    const lenUpper = Math.abs(-zHalf - splitZ); // 3.25 - 1.2 = 2.05
-    const lenLower = Math.abs(zHalf - splitZ);  // 3.25 + 1.2 = 4.45
-
+    // 共有マテリアル定義（clearcoat等を抑え軽量化）
     const tableMat = new THREE.MeshStandardMaterial({
-        color: 0x123822, 
-        roughness: 0.9,
-        metalness: 0.05
+        color: 0x0d1330,
+        roughness: 0.45,
+        metalness: 0.35
     });
 
-    // 1. 上段テーブル（完全に平行な長方形：幅 4.0）
+    const chromeMat = new THREE.MeshStandardMaterial({
+        color: 0x1e2547,
+        metalness: 0.85,
+        roughness: 0.2
+    });
+
+    const goldMat = new THREE.MeshStandardMaterial({
+        color: 0xf0c24b,
+        metalness: 0.9,
+        roughness: 0.18
+    });
+
+    const darkGlassMat = new THREE.MeshStandardMaterial({
+        color: 0x090d1f,
+        metalness: 0.75,
+        roughness: 0.15
+    });
+
+    const neonCyanMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff });
+    const neonMagentaMat = new THREE.MeshBasicMaterial({ color: 0xff2aa5 });
+    const neonGoldMat = new THREE.MeshBasicMaterial({ color: 0xffd859 });
+
+    // 1. 上段テーブル（平行長方形：幅 4.0）
     const upperGeo = new THREE.BoxGeometry(tWidthBack, tHeight, lenUpper);
     const upperTable = new THREE.Mesh(upperGeo, tableMat);
     upperTable.position.set(0, -tHeight / 2, -zHalf + lenUpper / 2);
     upperTable.receiveShadow = true;
-    upperTable.castShadow = true;
     cabinetGroup.add(upperTable);
 
-    // 2. 下段テーブル（手前に向けてハの字に広がる台形：奥幅 4.0, 手前幅 5.2）
+    // 2. 下段テーブル（台形：奥幅 4.0, 手前幅 5.2）
     const lowerGeo = new THREE.BufferGeometry();
     const xHalfBack = tWidthBack / 2;
     const xHalfFront = tWidthFront / 2;
 
     const vertices = new Float32Array([
         // 底面 (Y = -tHeight)
-        -xHalfBack, -tHeight, splitZ, 
-         xHalfBack, -tHeight, splitZ, 
-         xHalfFront, -tHeight, zHalf, 
-        -xHalfFront, -tHeight, zHalf, 
+        -xHalfBack, -tHeight, splitZ,
+         xHalfBack, -tHeight, splitZ,
+         xHalfFront, -tHeight, zHalf,
+        -xHalfFront, -tHeight, zHalf,
 
         // 上面 (Y = 0)
-        -xHalfBack, 0, splitZ, 
-         xHalfBack, 0, splitZ, 
-         xHalfFront, 0, zHalf, 
-        -xHalfFront, 0, zHalf  
+        -xHalfBack, 0, splitZ,
+         xHalfBack, 0, splitZ,
+         xHalfFront, 0, zHalf,
+        -xHalfFront, 0, zHalf
     ]);
 
     const indices = [
-        4, 6, 5,  4, 7, 6, // 上面
-        0, 1, 2,  0, 2, 3, // 底面
-        7, 2, 6,  7, 3, 2, // 前面
-        4, 5, 1,  4, 1, 0, // 背面
-        4, 3, 7,  4, 0, 3, // 左側面
-        5, 6, 2,  5, 2, 1  // 右側面
+        4, 6, 5,  4, 7, 6,
+        0, 1, 2,  0, 2, 3,
+        7, 2, 6,  7, 3, 2,
+        4, 5, 1,  4, 1, 0,
+        4, 3, 7,  4, 0, 3,
+        5, 6, 2,  5, 2, 1
     ];
 
     lowerGeo.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
@@ -63,317 +82,332 @@ function createRichCabinet(scene) {
     lowerGeo.computeVertexNormals();
 
     const lowerTable = new THREE.Mesh(lowerGeo, tableMat);
-    lowerTable.position.set(0, 0, 0);
     lowerTable.receiveShadow = true;
-    lowerTable.castShadow = true;
     cabinetGroup.add(lowerTable);
 
-    // 金縁（テーブルを縁取るゴージャスなゴールドインレイ）
-    const goldMat = new THREE.MeshStandardMaterial({
-        color: 0xd6a53a,
-        metalness: 0.95,
-        roughness: 0.15,
-        clearcoat: 0.5
+    // 下段テーブル表面のサイバー魔法陣グリッドライン（薄板で軽量装飾）
+    const deckLineMat = new THREE.MeshBasicMaterial({
+        color: 0x00f0ff,
+        transparent: true,
+        opacity: 0.25
     });
+    for (let i = -1; i <= 1; i++) {
+        const guideLine = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.005, lenLower - 0.3), deckLineMat);
+        guideLine.position.set(i * 1.15, 0.004, splitZ + lenLower / 2);
+        guideLine.rotation.y = i * 0.08;
+        cabinetGroup.add(guideLine);
+    }
 
+    const deckRing = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.02, 32), deckLineMat);
+    deckRing.rotation.x = -Math.PI / 2;
+    deckRing.position.set(0, 0.005, 1.45);
+    cabinetGroup.add(deckRing);
+
+    // 斜めエッジのトリム＆ネオンライン
     const rimThickness = 0.06;
     const rimWidth = 0.12;
     const angle = Math.atan(((tWidthFront - tWidthBack) / 2) / lenLower);
-
-    // 左斜めの金縁（下段テーブルの左エッジ）
-    const leftRim = new THREE.Mesh(new THREE.BoxGeometry(rimWidth, rimThickness, lenLower), goldMat);
     const leftRimX = -(tWidthBack + tWidthFront) / 4;
+    const rightRimX = (tWidthBack + tWidthFront) / 4;
+
+    const leftRim = new THREE.Mesh(new THREE.BoxGeometry(rimWidth, rimThickness, lenLower), chromeMat);
     leftRim.position.set(leftRimX, 0.01, splitZ + lenLower / 2);
     leftRim.rotation.y = -angle;
     cabinetGroup.add(leftRim);
 
-    // 右斜めの金縁（下段テーブルの右エッジ）
     const rightRim = leftRim.clone();
-    const rightRimX = (tWidthBack + tWidthFront) / 4;
     rightRim.position.x = rightRimX;
     rightRim.rotation.y = angle;
     cabinetGroup.add(rightRim);
 
-    // 手前の金縁
-    const frontRim = new THREE.Mesh(new THREE.BoxGeometry(tWidthFront + 0.12, rimThickness, rimWidth), goldMat);
+    const frontRim = new THREE.Mesh(new THREE.BoxGeometry(tWidthFront + 0.14, rimThickness, rimWidth), goldMat);
     frontRim.position.set(0, 0.01, zHalf);
     cabinetGroup.add(frontRim);
 
-    // 3. 筐体の外枠
-    const outerFrameWidth = 0.45;
-    const frameMat = new THREE.MeshStandardMaterial({
-        color: 0xb6852d, 
-        metalness: 0.95,
-        roughness: 0.08,
-        clearcoat: 0.8
-    });
-    
-    // 左外枠
-    const leftOuter = new THREE.Mesh(new THREE.BoxGeometry(outerFrameWidth, 2.2, tLength), frameMat);
-    const leftOuterX = -(tWidthBack + tWidthFront) / 4 - 0.28; 
-    leftOuter.position.set(leftOuterX, 0.6, 0);
+    const neonLineGeo = new THREE.BoxGeometry(0.045, 0.045, lenLower);
+    const neonLeft = new THREE.Mesh(neonLineGeo, neonCyanMat);
+    neonLeft.position.set(leftRimX, 0.03, splitZ + lenLower / 2);
+    neonLeft.rotation.y = -angle;
+    cabinetGroup.add(neonLeft);
+
+    const neonRight = new THREE.Mesh(neonLineGeo, neonMagentaMat);
+    neonRight.position.set(rightRimX, 0.03, splitZ + lenLower / 2);
+    neonRight.rotation.y = angle;
+    cabinetGroup.add(neonRight);
+
+    // 3. 筐体サイド外枠（大型アーケード機らしいウイングフレーム）
+    const outerFrameWidth = 0.48;
+    const leftOuterX = -(tWidthBack + tWidthFront) / 4 - 0.34;
+    const rightOuterX = (tWidthBack + tWidthFront) / 4 + 0.34;
+
+    const leftOuter = new THREE.Mesh(new THREE.BoxGeometry(outerFrameWidth, 2.5, tLength), chromeMat);
+    leftOuter.position.set(leftOuterX, 0.75, 0);
     leftOuter.rotation.y = -angle;
     leftOuter.castShadow = true;
     leftOuter.receiveShadow = true;
     cabinetGroup.add(leftOuter);
-    
-    // 右外枠
-    const rightOuter = new THREE.Mesh(new THREE.BoxGeometry(outerFrameWidth, 2.2, tLength), frameMat);
-    const rightOuterX = (tWidthBack + tWidthFront) / 4 + 0.28;
-    rightOuter.position.set(rightOuterX, 0.6, 0);
+
+    const rightOuter = new THREE.Mesh(new THREE.BoxGeometry(outerFrameWidth, 2.5, tLength), chromeMat);
+    rightOuter.position.set(rightOuterX, 0.75, 0);
     rightOuter.rotation.y = angle;
     rightOuter.castShadow = true;
     rightOuter.receiveShadow = true;
     cabinetGroup.add(rightOuter);
 
-    // 4. プッシャー横のサイドブロック（上段のプッシャー移動域を隙間なく完全に塞ぐ）
-    const blockLength = lenUpper + 0.2; 
-    const blockWidth = 0.6; 
-    const blockMat = new THREE.MeshStandardMaterial({
-        color: 0x151515, 
-        metalness: 0.8,
+    // 左右サイドの縦型ネオンピラー＋クリスタル装飾
+    const pillarGeo = new THREE.BoxGeometry(0.1, 2.6, 0.1);
+    const leftPillar = new THREE.Mesh(pillarGeo, neonCyanMat);
+    leftPillar.position.set(leftOuterX - 0.22, 0.85, zHalf - 0.25);
+    leftPillar.rotation.y = -angle;
+    cabinetGroup.add(leftPillar);
+
+    const rightPillar = new THREE.Mesh(pillarGeo, neonMagentaMat);
+    rightPillar.position.set(rightOuterX + 0.22, 0.85, zHalf - 0.25);
+    rightPillar.rotation.y = angle;
+    cabinetGroup.add(rightPillar);
+
+    // ファンタジー風クリスタル（ローポリ8面体）
+    const crystalGeo = new THREE.OctahedronGeometry(0.32, 0);
+    const leftCrystalMat = new THREE.MeshStandardMaterial({
+        color: 0x00f0ff,
+        emissive: 0x007799,
+        metalness: 0.3,
         roughness: 0.1,
-        clearcoat: 1.0
+        transparent: true,
+        opacity: 0.88
+    });
+    const rightCrystalMat = new THREE.MeshStandardMaterial({
+        color: 0xff2aa5,
+        emissive: 0x880055,
+        metalness: 0.3,
+        roughness: 0.1,
+        transparent: true,
+        opacity: 0.88
     });
 
-    // 左サイドブロック
-    const leftBlock = new THREE.Mesh(new THREE.BoxGeometry(blockWidth, 1.3, blockLength), blockMat);
+    const leftCrystal = new THREE.Mesh(crystalGeo, leftCrystalMat);
+    leftCrystal.position.set(leftOuterX - 0.05, 2.35, zHalf - 0.35);
+    leftCrystal.scale.set(0.85, 1.45, 0.85);
+    cabinetGroup.add(leftCrystal);
+
+    const rightCrystal = new THREE.Mesh(crystalGeo, rightCrystalMat);
+    rightCrystal.position.set(rightOuterX + 0.05, 2.35, zHalf - 0.35);
+    rightCrystal.scale.set(0.85, 1.45, 0.85);
+    cabinetGroup.add(rightCrystal);
+
+    // クリスタル台座リング
+    const pedestalGeo = new THREE.CylinderGeometry(0.26, 0.34, 0.16, 8);
+    const leftPedestal = new THREE.Mesh(pedestalGeo, goldMat);
+    leftPedestal.position.set(leftOuterX - 0.05, 1.98, zHalf - 0.35);
+    cabinetGroup.add(leftPedestal);
+
+    const rightPedestal = new THREE.Mesh(pedestalGeo, goldMat);
+    rightPedestal.position.set(rightOuterX + 0.05, 1.98, zHalf - 0.35);
+    cabinetGroup.add(rightPedestal);
+
+    // 4. 上段プッシャー横のサイドブロック
+    const blockLength = lenUpper + 0.25;
+    const blockWidth = 0.6;
     const leftBlockX = -tWidthBack / 2 - blockWidth / 2;
-    leftBlock.position.set(leftBlockX + 0.02, 0.4, -zHalf + blockLength / 2);
-    leftBlock.castShadow = true;
+    const rightBlockX = tWidthBack / 2 + blockWidth / 2;
+
+    const leftBlock = new THREE.Mesh(new THREE.BoxGeometry(blockWidth, 1.35, blockLength), darkGlassMat);
+    leftBlock.position.set(leftBlockX + 0.02, 0.42, -zHalf + blockLength / 2);
     cabinetGroup.add(leftBlock);
 
-    // 右サイドブロック
-    const rightBlock = new THREE.Mesh(new THREE.BoxGeometry(blockWidth, 1.3, blockLength), blockMat);
-    const rightBlockX = tWidthBack / 2 + blockWidth / 2;
-    rightBlock.position.set(rightBlockX - 0.02, 0.4, -zHalf + blockLength / 2);
-    rightBlock.castShadow = true;
+    const rightBlock = new THREE.Mesh(new THREE.BoxGeometry(blockWidth, 1.35, blockLength), darkGlassMat);
+    rightBlock.position.set(rightBlockX - 0.02, 0.42, -zHalf + blockLength / 2);
     cabinetGroup.add(rightBlock);
 
-    // サイドブロック上のグリーンネオンライン
     const topNeonGeo = new THREE.BoxGeometry(0.06, 0.06, blockLength);
-    const topNeonMat = new THREE.MeshBasicMaterial({ color: 0xd9b45f });
-    
-    const leftTopNeon = new THREE.Mesh(topNeonGeo, topNeonMat);
-    leftTopNeon.position.set(leftBlockX + 0.02, 1.06, -zHalf + blockLength / 2);
+    const leftTopNeon = new THREE.Mesh(topNeonGeo, neonCyanMat);
+    leftTopNeon.position.set(leftBlockX + 0.02, 1.12, -zHalf + blockLength / 2);
     cabinetGroup.add(leftTopNeon);
 
-    const rightTopNeon = new THREE.Mesh(topNeonGeo, topNeonMat);
-    rightTopNeon.position.set(rightBlockX - 0.02, 1.06, -zHalf + blockLength / 2);
+    const rightTopNeon = new THREE.Mesh(topNeonGeo, neonMagentaMat);
+    rightTopNeon.position.set(rightBlockX - 0.02, 1.12, -zHalf + blockLength / 2);
     cabinetGroup.add(rightTopNeon);
 
-    // 5. 固定された奥壁
-    const backWallZ = -2.0; 
-    const backWallGeo = new THREE.BoxGeometry(tWidthBack, 3.2, 0.3);
-    const backWallMat = new THREE.MeshStandardMaterial({
-        color: 0x071b10, 
-        metalness: 0.8,
-        roughness: 0.15,
-        emissive: 0x06120b
-    });
-    const backWall = new THREE.Mesh(backWallGeo, backWallMat);
-    backWall.position.set(0, 2.6, backWallZ); 
-    backWall.castShadow = true;
+    // 5. 奥壁＆大型センターモニター（動的CanvasTexture対応）
+    const backWallZ = -2.0;
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(tWidthBack + 0.4, 3.6, 0.3), chromeMat);
+    backWall.position.set(0, 2.75, backWallZ);
     backWall.receiveShadow = true;
     cabinetGroup.add(backWall);
 
-    // 奥壁の下端（ゴールドワイパー）
-    const wiperGeo = new THREE.BoxGeometry(tWidthBack, 0.08, 0.35);
-    const wiperMat = new THREE.MeshStandardMaterial({ color: 0xd6a53a, metalness: 0.95, roughness: 0.1 });
-    const wiper = new THREE.Mesh(wiperGeo, wiperMat);
+    // プッシャー上端ワイパー
+    const wiper = new THREE.Mesh(new THREE.BoxGeometry(tWidthBack, 0.08, 0.36), goldMat);
     wiper.position.set(0, 1.04, backWallZ);
     cabinetGroup.add(wiper);
 
-    // 高級アクリル装飾パネル
-    const mirrorGeo = new THREE.BoxGeometry(tWidthBack - 0.4, 2.2, 0.05);
-    const mirrorMat = new THREE.MeshStandardMaterial({
-        color: 0x17452c,
-        metalness: 0.9,
-        roughness: 0.1,
-        clearcoat: 1.0,
-        emissive: 0x071a10
+    // 奥壁大型モニタースクリーン
+    const screenMat = new THREE.MeshBasicMaterial({
+        color: panelTexture ? 0xffffff : 0x0b1536,
+        map: panelTexture || null
     });
-    const mirrorPanel = new THREE.Mesh(mirrorGeo, mirrorMat);
-    mirrorPanel.position.set(0, 2.6, backWallZ + 0.16);
-    cabinetGroup.add(mirrorPanel);
+    const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(tWidthBack - 0.35, 1.75), screenMat);
+    screenMesh.position.set(0, 2.35, backWallZ + 0.17);
+    cabinetGroup.add(screenMesh);
 
-    // 6. 手前のゴールドリムガード
-    const trayRimGeo = new THREE.BoxGeometry(tWidthFront + 0.2, 0.1, 0.08);
-    const trayRim = new THREE.Mesh(trayRimGeo, goldMat);
-    trayRim.position.set(0, -0.45, tLength / 2 + 0.15);
+    // モニター外枠ネオンベゼル
+    const bezelTop = new THREE.Mesh(new THREE.BoxGeometry(tWidthBack - 0.2, 0.07, 0.08), neonCyanMat);
+    bezelTop.position.set(0, 3.25, backWallZ + 0.18);
+    cabinetGroup.add(bezelTop);
+
+    const bezelBottom = new THREE.Mesh(new THREE.BoxGeometry(tWidthBack - 0.2, 0.07, 0.08), neonMagentaMat);
+    bezelBottom.position.set(0, 1.45, backWallZ + 0.18);
+    cabinetGroup.add(bezelBottom);
+
+    // 6. 上部アーチ型トップマーキー（ゲーセン筐体クラウン）
+    const crownBase = new THREE.Mesh(new THREE.BoxGeometry(tWidthBack + 1.4, 0.2, 0.22), chromeMat);
+    crownBase.position.set(0, 4.45, backWallZ);
+    cabinetGroup.add(crownBase);
+
+    const crownNeonBar = new THREE.Mesh(new THREE.BoxGeometry(tWidthBack + 1.2, 0.08, 0.08), neonGoldMat);
+    crownNeonBar.position.set(0, 4.45, backWallZ + 0.12);
+    cabinetGroup.add(crownNeonBar);
+
+    const wingGeo = new THREE.BoxGeometry(1.1, 0.55, 0.12);
+    const leftWing = new THREE.Mesh(wingGeo, chromeMat);
+    leftWing.position.set(-2.35, 4.55, backWallZ + 0.05);
+    leftWing.rotation.z = 0.28;
+    cabinetGroup.add(leftWing);
+
+    const rightWing = new THREE.Mesh(wingGeo, chromeMat);
+    rightWing.position.set(2.35, 4.55, backWallZ + 0.05);
+    rightWing.rotation.z = -0.28;
+    cabinetGroup.add(rightWing);
+
+    const centerEmblem = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), neonGoldMat);
+    centerEmblem.position.set(0, 4.82, backWallZ + 0.1);
+    centerEmblem.scale.set(1.2, 0.9, 0.5);
+    cabinetGroup.add(centerEmblem);
+
+    // 7. 可動式メダル投入口ノズル（シューターレール＆ノズルユニット）
+    const shooterRail = new THREE.Mesh(new THREE.BoxGeometry(tWidthBack - 0.2, 0.08, 0.14), chromeMat);
+    shooterRail.position.set(0, 3.88, backWallZ + 0.25);
+    cabinetGroup.add(shooterRail);
+
+    const shooterRailNeon = new THREE.Mesh(new THREE.BoxGeometry(tWidthBack - 0.3, 0.03, 0.04), neonCyanMat);
+    shooterRailNeon.position.set(0, 3.88, backWallZ + 0.33);
+    cabinetGroup.add(shooterRailNeon);
+
+    const shooterNozzle = new THREE.Group();
+    shooterNozzle.position.set(0, 3.75, -1.55);
+
+    const nozzleBody = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.28, 0.62), chromeMat);
+    nozzleBody.position.set(0, 0.1, -0.18);
+    shooterNozzle.add(nozzleBody);
+
+    const nozzleTip = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 0.24, 12), goldMat);
+    nozzleTip.position.set(0, -0.05, 0.05);
+    nozzleTip.rotation.x = 0.25;
+    shooterNozzle.add(nozzleTip);
+
+    const nozzleGlowRing = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.025, 6, 16), neonCyanMat);
+    nozzleGlowRing.position.set(0, -0.15, 0.08);
+    nozzleGlowRing.rotation.x = Math.PI / 2 + 0.25;
+    shooterNozzle.add(nozzleGlowRing);
+
+    cabinetGroup.add(shooterNozzle);
+
+    // 8. 手前の払い出し口トレイ＆LEDチェイス（4共有マテリアルで超軽量アニメーション）
+    const frontApron = new THREE.Mesh(new THREE.BoxGeometry(tWidthFront - 0.2, 0.48, 0.18), chromeMat);
+    frontApron.position.set(0, -0.28, zHalf + 0.18);
+    cabinetGroup.add(frontApron);
+
+    const trayRim = new THREE.Mesh(new THREE.BoxGeometry(tWidthFront + 0.25, 0.1, 0.1), goldMat);
+    trayRim.position.set(0, -0.48, zHalf + 0.26);
     cabinetGroup.add(trayRim);
 
-    // 7. 電飾イルミネーション
-    const neonLineGeo = new THREE.BoxGeometry(0.04, 0.04, lenLower);
-    
-    const neonLeftMat = new THREE.MeshBasicMaterial({ color: 0xf1c76a });
-    const neonLeft = new THREE.Mesh(neonLineGeo, neonLeftMat);
-    neonLeft.position.set(leftRimX, 0.02, splitZ + lenLower / 2);
-    neonLeft.rotation.y = -angle;
-    cabinetGroup.add(neonLeft);
+    const frontGlowStrip = new THREE.Mesh(new THREE.BoxGeometry(tWidthFront - 0.4, 0.05, 0.05), neonMagentaMat);
+    frontGlowStrip.position.set(0, -0.05, zHalf + 0.27);
+    cabinetGroup.add(frontGlowStrip);
 
-    const neonRightMat = new THREE.MeshBasicMaterial({ color: 0x7c1f2e });
-    const neonRight = new THREE.Mesh(neonLineGeo, neonRightMat);
-    neonRight.position.set(rightRimX, 0.02, splitZ + lenLower / 2);
-    neonRight.rotation.y = angle;
-    cabinetGroup.add(neonRight);
+    const chaseMaterials = [
+        new THREE.MeshBasicMaterial({ color: 0x00f0ff }),
+        new THREE.MeshBasicMaterial({ color: 0xff2aa5 }),
+        new THREE.MeshBasicMaterial({ color: 0xffd859 }),
+        new THREE.MeshBasicMaterial({ color: 0x2a3366 })
+    ];
 
-    // 手前のラグジュアリーLEDドットライン
-    const ledGeom = new THREE.SphereGeometry(0.07, 16, 16);
-    const ledMatGold = new THREE.MeshBasicMaterial({ color: 0xf2c867 });
-    const ledMatGreen = new THREE.MeshBasicMaterial({ color: 0x2f8f62 });
-    const ledWidth = tWidthFront + 0.1;
+    const ledGeom = new THREE.SphereGeometry(0.065, 8, 8);
+    const ledWidth = tWidthFront + 0.05;
     for (let i = 0; i <= 18; i++) {
-        const led = new THREE.Mesh(ledGeom, i % 2 === 0 ? ledMatGold : ledMatGreen);
+        const led = new THREE.Mesh(ledGeom, chaseMaterials[i % 4]);
         const lx = -ledWidth / 2 + (ledWidth / 18) * i;
-        led.position.set(lx, -0.45, tLength / 2 - 0.1);
+        led.position.set(lx, -0.32, zHalf + 0.28);
         cabinetGroup.add(led);
     }
 
-    // 豪華柱飾り
-    const pillarNeonGeo = new THREE.BoxGeometry(0.08, 2.2, 0.08);
-    const pillarNeonMat = new THREE.MeshBasicMaterial({ color: 0xf2c867 });
-    
-    const leftPillarNeon = new THREE.Mesh(pillarNeonGeo, pillarNeonMat);
-    leftPillarNeon.position.set(leftOuterX - 0.2, 0.6, tLength / 2 - 0.2);
-    leftPillarNeon.rotation.y = -angle;
-    cabinetGroup.add(leftPillarNeon);
+    // 9. 青メダル効果：格納式ホログラム・サイドガード
+    const buildSideGuard = (isRight) => {
+        const group = new THREE.Group();
 
-    const rightPillarNeon = new THREE.Mesh(pillarNeonGeo, pillarNeonMat);
-    rightPillarNeon.position.set(rightOuterX + 0.2, 0.6, tLength / 2 - 0.2);
-    rightPillarNeon.rotation.y = angle;
-    cabinetGroup.add(rightPillarNeon);
+        const barrierGeo = new THREE.BoxGeometry(1.6, 0.62, 3.5);
+        const barrierMat = new THREE.MeshStandardMaterial({
+            color: 0x00d9ff,
+            emissive: 0x005588,
+            metalness: 0.4,
+            roughness: 0.15,
+            transparent: true,
+            opacity: 0.58
+        });
+        const barrierMesh = new THREE.Mesh(barrierGeo, barrierMat);
+        group.add(barrierMesh);
 
-    // 軽量なカジノマーキー装飾
-    const marqueeBackMat = new THREE.MeshStandardMaterial({
-        color: 0x07140d,
-        metalness: 0.55,
-        roughness: 0.22,
-        emissive: 0x0a1a11
-    });
-    const marqueeBack = new THREE.Mesh(new THREE.BoxGeometry(tWidthBack + 0.75, 0.7, 0.12), marqueeBackMat);
-    marqueeBack.position.set(0, 2.35, backWallZ - 0.08);
-    cabinetGroup.add(marqueeBack);
+        const edgeLineGeo = new THREE.BoxGeometry(0.08, 0.08, 3.54);
+        const topEdge = new THREE.Mesh(edgeLineGeo, neonCyanMat);
+        topEdge.position.set(isRight ? -0.78 : 0.78, 0.31, 0);
+        group.add(topEdge);
 
-    const marqueeGoldMat = new THREE.MeshBasicMaterial({ color: 0xe0b65d });
-    const marqueeTop = new THREE.Mesh(new THREE.BoxGeometry(tWidthBack + 1.0, 0.08, 0.08), marqueeGoldMat);
-    marqueeTop.position.set(0, 2.75, backWallZ - 0.16);
-    cabinetGroup.add(marqueeTop);
+        const bottomEdge = new THREE.Mesh(edgeLineGeo, neonCyanMat);
+        bottomEdge.position.set(isRight ? -0.78 : 0.78, -0.28, 0);
+        group.add(bottomEdge);
 
-    const marqueeBottom = marqueeTop.clone();
-    marqueeBottom.position.y = 1.95;
-    cabinetGroup.add(marqueeBottom);
+        return group;
+    };
 
-    const jewelGeom = new THREE.SphereGeometry(0.055, 10, 10);
-    const jewelMats = [
-        new THREE.MeshBasicMaterial({ color: 0xf0c66a }),
-        new THREE.MeshBasicMaterial({ color: 0x2f8f62 }),
-        new THREE.MeshBasicMaterial({ color: 0x8a2436 })
-    ];
-    for (let i = 0; i <= 12; i++) {
-        const jewel = new THREE.Mesh(jewelGeom, jewelMats[i % jewelMats.length]);
-        jewel.position.set(-2.2 + i * (4.4 / 12), 2.35 + (i % 2) * 0.16, backWallZ - 0.18);
-        cabinetGroup.add(jewel);
-    }
-
-    // 王冠風トップシルエット
-    const crownBase = new THREE.Mesh(new THREE.BoxGeometry(tWidthBack + 1.25, 0.16, 0.14), goldMat);
-    crownBase.position.set(0, 3.02, backWallZ - 0.1);
-    cabinetGroup.add(crownBase);
-
-    const crownPeakGeo = new THREE.ConeGeometry(0.24, 0.58, 4);
-    const crownPeakPositions = [-2.15, -1.1, 0, 1.1, 2.15];
-    for (let i = 0; i < crownPeakPositions.length; i++) {
-        const peak = new THREE.Mesh(crownPeakGeo, goldMat);
-        peak.position.set(crownPeakPositions[i], i === 2 ? 3.42 : 3.3, backWallZ - 0.1);
-        peak.rotation.y = Math.PI / 4;
-        cabinetGroup.add(peak);
-
-        const cap = new THREE.Mesh(jewelGeom, jewelMats[i % jewelMats.length]);
-        cap.position.set(crownPeakPositions[i], i === 2 ? 3.73 : 3.6, backWallZ - 0.1);
-        cabinetGroup.add(cap);
-    }
-
-    // 奥壁に広がる扇形ライト
-    const fanRayMat = new THREE.MeshBasicMaterial({
-        color: 0xe0b65d,
-        transparent: true,
-        opacity: 0.16,
-        side: THREE.DoubleSide
-    });
-    for (let i = -3; i <= 3; i++) {
-        const ray = new THREE.Mesh(new THREE.BoxGeometry(0.055, 1.75, 0.03), fanRayMat);
-        ray.position.set(i * 0.42, 2.5, backWallZ + 0.2);
-        ray.rotation.z = -i * 0.2;
-        cabinetGroup.add(ray);
-    }
-
-    // 左右の大型メダリオン装飾
-    const medallionRingGeo = new THREE.TorusGeometry(0.34, 0.045, 8, 24);
-    const medallionFaceGeo = new THREE.CylinderGeometry(0.27, 0.27, 0.05, 24);
-    const medallionFaceMat = new THREE.MeshStandardMaterial({
-        color: 0x143a27,
-        metalness: 0.7,
-        roughness: 0.18,
-        emissive: 0x07180f
-    });
-    const medallionXs = [leftOuterX - 0.18, rightOuterX + 0.18];
-    for (let i = 0; i < medallionXs.length; i++) {
-        const ring = new THREE.Mesh(medallionRingGeo, goldMat);
-        ring.position.set(medallionXs[i], 1.72, tLength / 2 - 0.52);
-        ring.rotation.x = Math.PI / 2;
-        cabinetGroup.add(ring);
-
-        const face = new THREE.Mesh(medallionFaceGeo, medallionFaceMat);
-        face.position.set(medallionXs[i], 1.72, tLength / 2 - 0.53);
-        face.rotation.x = Math.PI / 2;
-        cabinetGroup.add(face);
-
-        const centerJewel = new THREE.Mesh(jewelGeom, jewelMats[(i + 1) % jewelMats.length]);
-        centerJewel.position.set(medallionXs[i], 1.72, tLength / 2 - 0.84);
-        cabinetGroup.add(centerJewel);
-    }
-
-    // 手前の厚みを出すゴールドプレート
-    const frontPlateMat = new THREE.MeshStandardMaterial({
-        color: 0x5b1420,
-        metalness: 0.55,
-        roughness: 0.2,
-        emissive: 0x160407
-    });
-    const frontPlate = new THREE.Mesh(new THREE.BoxGeometry(tWidthFront - 0.45, 0.42, 0.12), frontPlateMat);
-    frontPlate.position.set(0, -0.28, tLength / 2 + 0.23);
-    cabinetGroup.add(frontPlate);
-
-    const frontPlateTrimTop = new THREE.Mesh(new THREE.BoxGeometry(tWidthFront - 0.18, 0.06, 0.08), goldMat);
-    frontPlateTrimTop.position.set(0, -0.03, tLength / 2 + 0.3);
-    cabinetGroup.add(frontPlateTrimTop);
-
-    const frontPlateTrimBottom = frontPlateTrimTop.clone();
-    frontPlateTrimBottom.position.y = -0.52;
-    cabinetGroup.add(frontPlateTrimBottom);
-
-    // ★ 青メダル効果用：サイドガード（可動式の壁）★
-    const guardGeo = new THREE.BoxGeometry(1.6, 0.6, 3.5);
-    const guardMat = new THREE.MeshStandardMaterial({
-        color: 0x214c6b, 
-        metalness: 0.9, 
-        roughness: 0.1, 
-        transparent: true, 
-        opacity: 0.8, 
-        emissive: 0x082033
-    });
-    
-    const leftSideGuard = new THREE.Mesh(guardGeo, guardMat);
-    leftSideGuard.position.set(-2.8, -2.0, 1.4); // 初期状態は床下に隠す
+    const leftSideGuard = buildSideGuard(false);
+    leftSideGuard.position.set(-2.8, -2.0, 1.4);
     cabinetGroup.add(leftSideGuard);
-    
-    const rightSideGuard = new THREE.Mesh(guardGeo, guardMat);
+
+    const rightSideGuard = buildSideGuard(true);
     rightSideGuard.position.set(2.8, -2.0, 1.4);
     cabinetGroup.add(rightSideGuard);
 
+    // 外部参照用オブジェクトと軽量アニメーション更新関数
     cabinetGroup.userData.leftSideGuard = leftSideGuard;
     cabinetGroup.userData.rightSideGuard = rightSideGuard;
+    cabinetGroup.userData.shooterNozzle = shooterNozzle;
+    cabinetGroup.userData.screenMat = screenMat;
+
+    let lastChaseStep = -1;
+    const chasePaletteNormal = [0x00f0ff, 0x1c254a, 0xff2aa5, 0x1c254a];
+    const chasePaletteFever = [0xffd859, 0xff2aa5, 0x00f0ff, 0xffffff];
+
+    cabinetGroup.userData.updateCabinet = (timeSec, targetXRatio = 0, isFever = false) => {
+        // ノズルを目標X位置へ滑らかに追従
+        const maxNozzleX = (tWidthBack / 2) - 0.3;
+        const targetX = Math.max(-maxNozzleX, Math.min(maxNozzleX, targetXRatio * maxNozzleX));
+        shooterNozzle.position.x += (targetX - shooterNozzle.position.x) * 0.25;
+
+        // クリスタルとエンブレムの浮遊回転
+        leftCrystal.rotation.y = timeSec * 1.1;
+        rightCrystal.rotation.y = -timeSec * 1.1;
+        centerEmblem.rotation.y = timeSec * 1.5;
+
+        // 4色共有マテリアルだけ書き換える超軽量LEDチェイス
+        const speed = isFever ? 12 : 5;
+        const step = Math.floor(timeSec * speed) % 4;
+        if (step !== lastChaseStep) {
+            lastChaseStep = step;
+            const palette = isFever ? chasePaletteFever : chasePaletteNormal;
+            for (let i = 0; i < 4; i++) {
+                chaseMaterials[i].color.setHex(palette[(i + step) % 4]);
+            }
+        }
+    };
 
     scene.add(cabinetGroup);
     return cabinetGroup;
