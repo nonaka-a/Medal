@@ -28,7 +28,6 @@ class AudioManager {
 
         this.lastPlayTime = 0;
 
-        // Web Audio API (http/https環境で有効化し、遅延とGC負荷を最小化)
         this.audioCtx = null;
         this.buffers = [];
         this.useWebAudio = false;
@@ -36,12 +35,13 @@ class AudioManager {
     }
 
     initWebAudio() {
-        if (location.protocol === 'file:') return;
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return;
 
         try {
             this.audioCtx = new AudioCtx();
+            if (location.protocol === 'file:') return;
+
             Promise.all(
                 this.soundSources.map((src) =>
                     fetch(src)
@@ -116,5 +116,58 @@ class AudioManager {
         audio.volume = volume;
         audio.playbackRate = rate;
         audio.play().catch(() => {});
+    }
+
+    playTone(freq, duration = 0.1, type = 'triangle', volume = 0.12, delaySec = 0) {
+        if (this.isMuted || !this.audioCtx) return;
+        if (this.audioCtx.state === 'suspended') {
+            this.audioCtx.resume().catch(() => {});
+        }
+
+        const startAt = this.audioCtx.currentTime + delaySec;
+        const osc = this.audioCtx.createOscillator();
+        const gain = this.audioCtx.createGain();
+
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, startAt);
+
+        gain.gain.setValueAtTime(0.001, startAt);
+        gain.gain.exponentialRampToValueAtTime(volume, startAt + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, startAt + duration);
+
+        osc.connect(gain);
+        gain.connect(this.audioCtx.destination);
+
+        osc.start(startAt);
+        osc.stop(startAt + duration + 0.02);
+    }
+
+    playSlotStart() {
+        this.playTone(523.25, 0.09, 'sawtooth', 0.08, 0);
+        this.playTone(659.25, 0.09, 'sawtooth', 0.08, 0.06);
+        this.playTone(783.99, 0.12, 'sawtooth', 0.09, 0.12);
+    }
+
+    playSlotStop(reelIndex) {
+        const freqs = [440, 523.25, 659.25];
+        this.playTone(freqs[reelIndex] || 523.25, 0.11, 'square', 0.1, 0);
+    }
+
+    playSlotReach() {
+        this.playTone(783.99, 0.12, 'triangle', 0.13, 0);
+        this.playTone(1046.5, 0.22, 'triangle', 0.15, 0.1);
+    }
+
+    playSlotWin(isJackpot = false) {
+        if (isJackpot) {
+            const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98];
+            for (let i = 0; i < notes.length; i++) {
+                this.playTone(notes[i], 0.22, 'triangle', 0.16, i * 0.075);
+            }
+        } else {
+            this.playTone(587.33, 0.14, 'triangle', 0.13, 0);
+            this.playTone(783.99, 0.14, 'triangle', 0.13, 0.09);
+            this.playTone(1046.5, 0.24, 'triangle', 0.15, 0.18);
+        }
     }
 }

@@ -2,47 +2,61 @@ class ArcadeEffects {
     constructor(scene, camera) {
         this.scene = scene;
         this.camera = camera;
-        this.baseCamPos = new THREE.Vector3(0, 9.2, 8.0);
+        this.baseCamPos = new THREE.Vector3(0, 8.93, 12.79);
         this.shakeIntensity = 0;
 
-        // 1. 動的バックパネル用 CanvasTexture（低解像度512x256で軽量維持）
+        // 1. 動的バックパネル用 CanvasTexture（640x320で鮮明かつ軽量維持）
         this.canvas = document.createElement('canvas');
-        this.canvas.width = 512;
-        this.canvas.height = 256;
+        this.canvas.width = 640;
+        this.canvas.height = 320;
         this.ctx = this.canvas.getContext('2d');
         this.panelTexture = new THREE.CanvasTexture(this.canvas);
         this.panelTexture.minFilter = THREE.LinearFilter;
         this.panelTexture.magFilter = THREE.LinearFilter;
 
         this.lastPanelDraw = 0;
-        this.bannerText = 'CYBER FANTASY PUSHER';
+        this.bannerText = 'ネオン アルカナ プッシャー';
         this.bannerColor = '#00f0ff';
         this.bannerExpire = 0;
         this.phase = 0;
 
-        // ルーレット状態管理
-        this.rouletteSegments = [
-            { id: 'drop15', label: '+15 DROP', color: '#00f0ff' },
-            { id: 'shield', label: 'SHIELD', color: '#38d9ff' },
-            { id: 'drop30', label: '+30 DROP', color: '#ff2aa5' },
-            { id: 'giant', label: 'GIANT', color: '#14ff8c' },
-            { id: 'jackpot', label: 'JP +50', color: '#ffd859' },
-            { id: 'fever', label: 'FEVER!', color: '#c44dff' }
+        // 2. スロット図柄＆役定義
+        this.slotSymbols = [
+            { id: 'seven',   label: '777 ジャックポット!!', rewardId: 'jackpot', color: '#ff3366', weight: 12 },
+            { id: 'crown',   label: 'ビッグメダル!!',       rewardId: 'giant',   color: '#ffd859', weight: 14 },
+            { id: 'diamond', label: 'サイドガード 20びょう!', rewardId: 'shield', color: '#00e5ff', weight: 18 },
+            { id: 'bell',    label: '＋30 コインシャワー!', rewardId: 'drop30',  color: '#ffaa22', weight: 18 },
+            { id: 'coin',    label: '＋15 コインシャワー!', rewardId: 'drop15',  color: '#ffe066', weight: 20 },
+            { id: 'cherry',  label: 'フィーバーミックス!!', rewardId: 'fever',   color: '#ff4da6', weight: 18 }
         ];
-        this.rouletteActive = false;
-        this.rouletteResolved = false;
-        this.rouletteQueue = [];
-        this.rouletteStartTime = 0;
-        this.rouletteDuration = 3000;
-        this.rouletteHoldEnd = 0;
-        this.rouletteAngle = 0;
-        this.rouletteStartAngle = 0;
-        this.rouletteTargetAngle = 0;
-        this.rouletteTargetIndex = 0;
-        this.rouletteCallback = null;
 
-        // 2. 固定バッファの3Dパーティクル（生成・破棄ゼロでGC負荷を排除）
-        this.maxParticles = 120;
+        // 起動時に1回だけ各図柄をオフスクリーンCanvasへキャッシュ（描画負荷を極小化）
+        this.symbolSprites = {};
+        this.buildSymbolSprites();
+
+        // スロット状態管理
+        this.slotActive = false;
+        this.slotResolved = false;
+        this.slotQueue = [];
+        this.slotStartTime = 0;
+        this.slotHoldEnd = 0;
+        this.slotWinnerIndex = 0;
+        this.slotCallback = null;
+        this.slotAudio = null;
+        this.reelStopTimes = [950, 1700, 2850];
+        this.reelStopped = [false, false, false];
+        this.reelStartOffsets = [0, 2, 4];
+        this.reelCurrentPos = [0, 2, 4];
+        this.reelTargetPos = [0, 0, 0];
+        this.reachPlayed = false;
+
+        // スロット当選時の2D紙吹雪バッファ
+        this.confetti = Array.from({ length: 22 }, () => ({
+            x: 0, y: 0, vx: 0, vy: 0, size: 6, color: '#ffd859', rot: 0
+        }));
+
+        // 3. 固定バッファの3Dパーティクル（生成・破棄ゼロでGC負荷を排除）
+        this.maxParticles = 140;
         this.particleIndex = 0;
         this.positions = new Float32Array(this.maxParticles * 3);
         this.colors = new Float32Array(this.maxParticles * 3);
@@ -59,10 +73,10 @@ class ArcadeEffects {
         pGeom.setAttribute('color', new THREE.BufferAttribute(this.colors, 3));
 
         const pMat = new THREE.PointsMaterial({
-            size: 0.22,
+            size: 0.24,
             vertexColors: true,
             transparent: true,
-            opacity: 0.92,
+            opacity: 0.94,
             blending: THREE.AdditiveBlending,
             depthWrite: false
         });
@@ -72,6 +86,10 @@ class ArcadeEffects {
         this.scene.add(this.particleSystem);
 
         this.drawBackPanel(0, 500, false, 0);
+    }
+
+    get rouletteActive() {
+        return this.slotActive;
     }
 
     getPanelTexture() {
@@ -92,33 +110,71 @@ class ArcadeEffects {
         this.shakeIntensity = Math.min(0.4, Math.max(this.shakeIntensity, amount));
     }
 
-    startRoulette(onComplete) {
-        if (this.rouletteActive) {
-            this.rouletteQueue.push(onComplete);
-            return;
-        }
-        this.beginRouletteSpin(onComplete);
+    startRoulette(onComplete, audioManager = null) {
+        this.startSlot(onComplete, audioManager);
     }
 
-    beginRouletteSpin(onComplete) {
-        this.rouletteActive = true;
-        this.rouletteResolved = false;
-        this.rouletteCallback = onComplete;
-        this.rouletteStartTime = performance.now();
+    startSlot(onComplete, audioManager = null) {
+        if (this.slotActive) {
+            this.slotQueue.push({ onComplete, audioManager });
+            return;
+        }
+        this.beginSlotSpin(onComplete, audioManager);
+    }
 
-        const segCount = this.rouletteSegments.length;
-        const sliceAngle = (Math.PI * 2) / segCount;
-        this.rouletteTargetIndex = Math.floor(Math.random() * segCount);
+    pickWeightedWinner() {
+        let total = 0;
+        for (let i = 0; i < this.slotSymbols.length; i++) {
+            total += this.slotSymbols[i].weight;
+        }
+        let r = Math.random() * total;
+        for (let i = 0; i < this.slotSymbols.length; i++) {
+            r -= this.slotSymbols[i].weight;
+            if (r <= 0) return i;
+        }
+        return 0;
+    }
 
-        // 上側ポインター(-PI/2)にターゲットセクター中央が一致する目標角度を算出
-        const centerOffset = (this.rouletteTargetIndex + 0.5) * sliceAngle;
-        const desiredMod = ((-Math.PI / 2 - centerOffset) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
-        const currentMod = ((this.rouletteAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-        let delta = desiredMod - currentMod;
-        if (delta <= 0) delta += Math.PI * 2;
+    beginSlotSpin(onComplete, audioManager) {
+        this.slotActive = true;
+        this.slotResolved = false;
+        this.slotCallback = onComplete;
+        this.slotAudio = audioManager;
+        this.slotStartTime = performance.now();
+        this.reelStopped = [false, false, false];
+        this.reachPlayed = false;
 
-        this.rouletteStartAngle = this.rouletteAngle;
-        this.rouletteTargetAngle = this.rouletteStartAngle + delta + Math.PI * 2 * 5;
+        this.slotWinnerIndex = this.pickWeightedWinner();
+        const isSuper = this.slotWinnerIndex <= 1;
+        this.reelStopTimes = [950, 1700, isSuper ? 3150 : 2600];
+
+        const count = this.slotSymbols.length;
+        const loops = [3, 5, isSuper ? 9 : 7];
+        for (let i = 0; i < 3; i++) {
+            const startMod = ((Math.round(this.reelCurrentPos[i]) % count) + count) % count;
+            this.reelStartOffsets[i] = startMod;
+            this.reelTargetPos[i] = loops[i] * count + this.slotWinnerIndex;
+        }
+
+        if (this.slotAudio && this.slotAudio.playSlotStart) {
+            this.slotAudio.playSlotStart();
+        }
+    }
+
+    resetConfetti() {
+        const colors = ['#ffd859', '#ff2aa5', '#00f0ff', '#14ff8c', '#ffffff'];
+        for (let i = 0; i < this.confetti.length; i++) {
+            const c = this.confetti[i];
+            c.x = 320 + (Math.random() - 0.5) * 140;
+            c.y = 160 + (Math.random() - 0.5) * 60;
+            const angle = Math.random() * Math.PI * 2;
+            const spd = 4 + Math.random() * 7;
+            c.vx = Math.cos(angle) * spd;
+            c.vy = Math.sin(angle) * spd - 2.5;
+            c.size = 5 + Math.random() * 6;
+            c.color = colors[i % colors.length];
+            c.rot = Math.random() * Math.PI * 2;
+        }
     }
 
     spawnBurst(x, y, z, hexColor = 0x00f0ff, count = 14) {
@@ -128,14 +184,14 @@ class ArcadeEffects {
             this.particleIndex = (this.particleIndex + 1) % this.maxParticles;
 
             const i3 = idx * 3;
-            this.positions[i3] = x + (Math.random() - 0.5) * 0.3;
-            this.positions[i3 + 1] = y + Math.random() * 0.2;
-            this.positions[i3 + 2] = z + (Math.random() - 0.5) * 0.3;
+            this.positions[i3] = x + (Math.random() - 0.5) * 0.35;
+            this.positions[i3 + 1] = y + Math.random() * 0.25;
+            this.positions[i3 + 2] = z + (Math.random() - 0.5) * 0.35;
 
             const angle = Math.random() * Math.PI * 2;
-            const speed = 0.03 + Math.random() * 0.07;
+            const speed = 0.03 + Math.random() * 0.075;
             this.velocities[i3] = Math.cos(angle) * speed;
-            this.velocities[i3 + 1] = 0.05 + Math.random() * 0.09;
+            this.velocities[i3 + 1] = 0.05 + Math.random() * 0.095;
             this.velocities[i3 + 2] = Math.sin(angle) * speed;
 
             this.colors[i3] = color.r;
@@ -152,28 +208,68 @@ class ArcadeEffects {
         const now = performance.now();
         this.phase += 0.04;
 
-        // ルーレット回転＆結果確定処理
-        if (this.rouletteActive) {
-            if (!this.rouletteResolved) {
-                const t = Math.min(1, (now - this.rouletteStartTime) / this.rouletteDuration);
-                const easeOut = 1 - Math.pow(1 - t, 3);
-                this.rouletteAngle = this.rouletteStartAngle + (this.rouletteTargetAngle - this.rouletteStartAngle) * easeOut;
+        // スロット状態更新
+        if (this.slotActive) {
+            const elapsed = now - this.slotStartTime;
 
-                if (t >= 1) {
-                    this.rouletteAngle = this.rouletteTargetAngle;
-                    this.rouletteResolved = true;
-                    this.rouletteHoldEnd = now + 1100;
-                    const chosen = this.rouletteSegments[this.rouletteTargetIndex];
-                    if (this.rouletteCallback) {
-                        this.rouletteCallback(chosen);
+            if (!this.slotResolved) {
+                for (let i = 0; i < 3; i++) {
+                    const t = Math.min(1, elapsed / this.reelStopTimes[i]);
+                    const eased = 1 - Math.pow(1 - t, 3);
+                    this.reelCurrentPos[i] =
+                        this.reelStartOffsets[i] +
+                        (this.reelTargetPos[i] - this.reelStartOffsets[i]) * eased;
+
+                    if (t >= 1 && !this.reelStopped[i]) {
+                        this.reelStopped[i] = true;
+                        this.reelCurrentPos[i] = this.reelTargetPos[i];
+                        if (this.slotAudio && this.slotAudio.playSlotStop) {
+                            this.slotAudio.playSlotStop(i);
+                        }
+                        if (i === 1 && !this.reachPlayed) {
+                            this.reachPlayed = true;
+                            if (this.slotAudio && this.slotAudio.playSlotReach) {
+                                this.slotAudio.playSlotReach();
+                            }
+                        }
                     }
                 }
-            } else if (now >= this.rouletteHoldEnd) {
-                this.rouletteActive = false;
-                this.rouletteResolved = false;
-                if (this.rouletteQueue.length > 0) {
-                    const nextCb = this.rouletteQueue.shift();
-                    this.beginRouletteSpin(nextCb);
+
+                if (this.reelStopped[0] && this.reelStopped[1] && this.reelStopped[2]) {
+                    this.slotResolved = true;
+                    this.slotHoldEnd = now + 1700;
+                    this.resetConfetti();
+
+                    const sym = this.slotSymbols[this.slotWinnerIndex];
+                    if (this.slotAudio && this.slotAudio.playSlotWin) {
+                        this.slotAudio.playSlotWin(sym.id === 'seven' || sym.id === 'crown');
+                    }
+                    if (this.slotCallback) {
+                        this.slotCallback({
+                            id: sym.rewardId,
+                            symbolId: sym.id,
+                            label: sym.label,
+                            color: sym.color
+                        });
+                    }
+                }
+            } else {
+                // 紙吹雪の更新
+                for (let i = 0; i < this.confetti.length; i++) {
+                    const c = this.confetti[i];
+                    c.x += c.vx;
+                    c.y += c.vy;
+                    c.vy += 0.25;
+                    c.rot += 0.15;
+                }
+
+                if (now >= this.slotHoldEnd) {
+                    this.slotActive = false;
+                    this.slotResolved = false;
+                    if (this.slotQueue.length > 0) {
+                        const next = this.slotQueue.shift();
+                        this.beginSlotSpin(next.onComplete, next.audioManager);
+                    }
                 }
             }
         }
@@ -191,7 +287,7 @@ class ArcadeEffects {
             this.camera.position.copy(this.baseCamPos);
         }
 
-        // パーティクル更新
+        // 3Dパーティクル更新
         let hasActiveParticle = false;
         for (let i = 0; i < this.maxParticles; i++) {
             if (this.lifetimes[i] > 0) {
@@ -201,7 +297,7 @@ class ArcadeEffects {
                 this.positions[i3 + 1] += this.velocities[i3 + 1];
                 this.positions[i3 + 2] += this.velocities[i3 + 2];
                 this.velocities[i3 + 1] -= 0.003;
-                this.lifetimes[i] -= 0.035;
+                this.lifetimes[i] -= 0.032;
 
                 if (this.lifetimes[i] <= 0) {
                     this.positions[i3 + 1] = -999;
@@ -213,99 +309,404 @@ class ArcadeEffects {
             this.particleSystem.geometry.attributes.position.needsUpdate = true;
         }
 
-        // ルーレット回転中のみ約30fps、通常時は約10fpsで描画して負荷軽減
-        const drawInterval = this.rouletteActive ? 33 : 100;
+        // スロット中のみ約30fps、通常時は約10fpsでCanvas再描画
+        const drawInterval = this.slotActive ? 33 : 100;
         if (now - this.lastPanelDraw >= drawInterval) {
             this.lastPanelDraw = now;
-            if (this.rouletteActive) {
-                this.drawRoulettePanel(now);
+            if (this.slotActive) {
+                this.drawSlotPanel(now);
             } else {
                 this.drawBackPanel(now, score, sideGuardActive, guardRemainingSec);
             }
         }
     }
 
-    drawRoulettePanel(now) {
+    drawRoundRectPath(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+    }
+
+    buildSymbolSprites() {
+        const size = 96;
+        for (let i = 0; i < this.slotSymbols.length; i++) {
+            const sym = this.slotSymbols[i];
+            const c = document.createElement('canvas');
+            c.width = size;
+            c.height = size;
+            const g = c.getContext('2d');
+            this.renderSymbolArtwork(g, sym.id, size / 2, size / 2);
+            this.symbolSprites[sym.id] = c;
+        }
+    }
+
+    renderSymbolArtwork(g, id, cx, cy) {
+        g.save();
+        g.translate(cx, cy);
+
+        if (id === 'seven') {
+            g.shadowColor = '#ff2a55';
+            g.shadowBlur = 10;
+            g.font = '900 72px Impact, Arial Black, sans-serif';
+            g.textAlign = 'center';
+            g.textBaseline = 'middle';
+            g.lineWidth = 10;
+            g.strokeStyle = '#ffd859';
+            g.strokeText('7', 0, 3);
+            const grad = g.createLinearGradient(0, -34, 0, 34);
+            grad.addColorStop(0, '#ff88a8');
+            grad.addColorStop(0.5, '#ff1744');
+            grad.addColorStop(1, '#990024');
+            g.fillStyle = grad;
+            g.fillText('7', 0, 3);
+            g.shadowBlur = 0;
+            g.fillStyle = '#ffffff';
+            g.beginPath();
+            g.arc(16, -24, 4, 0, Math.PI * 2);
+            g.fill();
+        } else if (id === 'crown') {
+            const grad = g.createLinearGradient(0, -28, 0, 28);
+            grad.addColorStop(0, '#fff4a8');
+            grad.addColorStop(0.5, '#ffd038');
+            grad.addColorStop(1, '#b87600');
+            g.fillStyle = grad;
+            g.strokeStyle = '#5c3300';
+            g.lineWidth = 3;
+            g.beginPath();
+            g.moveTo(-30, 22);
+            g.lineTo(-34, -14);
+            g.lineTo(-14, 4);
+            g.lineTo(0, -24);
+            g.lineTo(14, 4);
+            g.lineTo(34, -14);
+            g.lineTo(30, 22);
+            g.closePath();
+            g.fill();
+            g.stroke();
+
+            const tips = [[-34, -16], [0, -26], [34, -16]];
+            g.fillStyle = '#fff5b8';
+            for (let i = 0; i < tips.length; i++) {
+                g.beginPath();
+                g.arc(tips[i][0], tips[i][1], 5, 0, Math.PI * 2);
+                g.fill();
+            }
+            g.fillStyle = '#ff2a55';
+            g.beginPath();
+            g.arc(0, 10, 6, 0, Math.PI * 2);
+            g.fill();
+            g.fillStyle = '#00e5ff';
+            g.beginPath();
+            g.arc(-16, 12, 4.5, 0, Math.PI * 2);
+            g.arc(16, 12, 4.5, 0, Math.PI * 2);
+            g.fill();
+        } else if (id === 'bell') {
+            const grad = g.createLinearGradient(-24, -26, 24, 24);
+            grad.addColorStop(0, '#fff3a1');
+            grad.addColorStop(0.5, '#f5b822');
+            grad.addColorStop(1, '#9c5a00');
+            g.fillStyle = grad;
+            g.strokeStyle = '#5c3400';
+            g.lineWidth = 3;
+            g.beginPath();
+            g.moveTo(-26, 18);
+            g.quadraticCurveTo(-24, -18, 0, -26);
+            g.quadraticCurveTo(24, -18, 26, 18);
+            g.lineTo(32, 24);
+            g.lineTo(-32, 24);
+            g.closePath();
+            g.fill();
+            g.stroke();
+
+            g.fillStyle = '#ffd859';
+            g.beginPath();
+            g.arc(0, -29, 5, 0, Math.PI * 2);
+            g.fill();
+            g.fillStyle = '#d98200';
+            g.beginPath();
+            g.arc(0, 28, 7, 0, Math.PI * 2);
+            g.fill();
+            g.strokeStyle = 'rgba(255,255,255,0.75)';
+            g.lineWidth = 3;
+            g.beginPath();
+            g.arc(-6, -4, 12, Math.PI * 1.1, Math.PI * 1.45);
+            g.stroke();
+        } else if (id === 'diamond') {
+            const grad = g.createLinearGradient(0, -30, 0, 32);
+            grad.addColorStop(0, '#e0ffff');
+            grad.addColorStop(0.45, '#00e5ff');
+            grad.addColorStop(1, '#0066aa');
+            g.fillStyle = grad;
+            g.strokeStyle = '#b8f8ff';
+            g.lineWidth = 2.5;
+            g.beginPath();
+            g.moveTo(-20, -24);
+            g.lineTo(20, -24);
+            g.lineTo(34, -4);
+            g.lineTo(0, 32);
+            g.lineTo(-34, -4);
+            g.closePath();
+            g.fill();
+            g.stroke();
+
+            g.strokeStyle = 'rgba(255,255,255,0.65)';
+            g.lineWidth = 1.8;
+            g.beginPath();
+            g.moveTo(-34, -4);
+            g.lineTo(34, -4);
+            g.moveTo(-20, -24);
+            g.lineTo(-10, -4);
+            g.lineTo(0, 32);
+            g.moveTo(20, -24);
+            g.lineTo(10, -4);
+            g.lineTo(0, 32);
+            g.stroke();
+        } else if (id === 'coin') {
+            const grad = g.createRadialGradient(-8, -8, 4, 0, 0, 32);
+            grad.addColorStop(0, '#fff6b0');
+            grad.addColorStop(0.6, '#f0b828');
+            grad.addColorStop(1, '#9c6200');
+            g.fillStyle = grad;
+            g.strokeStyle = '#ffe985';
+            g.lineWidth = 3;
+            g.beginPath();
+            g.arc(0, 0, 30, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+
+            g.strokeStyle = '#8c5200';
+            g.lineWidth = 2;
+            g.beginPath();
+            g.arc(0, 0, 23, 0, Math.PI * 2);
+            g.stroke();
+
+            g.fillStyle = '#361c00';
+            g.font = 'bold 28px serif';
+            g.textAlign = 'center';
+            g.textBaseline = 'middle';
+            g.fillText('♠', 0, 2);
+        } else if (id === 'cherry') {
+            g.strokeStyle = '#38e86b';
+            g.lineWidth = 4;
+            g.beginPath();
+            g.moveTo(-14, 10);
+            g.quadraticCurveTo(-4, -14, 6, -26);
+            g.moveTo(16, 14);
+            g.quadraticCurveTo(14, -10, 6, -26);
+            g.stroke();
+
+            g.fillStyle = '#14ff8c';
+            g.beginPath();
+            g.ellipse(14, -22, 11, 5, -0.4, 0, Math.PI * 2);
+            g.fill();
+
+            const drawBerry = (bx, by) => {
+                const bg = g.createRadialGradient(bx - 4, by - 4, 2, bx, by, 14);
+                bg.addColorStop(0, '#ff99bb');
+                bg.addColorStop(0.45, '#ff1755');
+                bg.addColorStop(1, '#7a0024');
+                g.fillStyle = bg;
+                g.beginPath();
+                g.arc(bx, by, 13, 0, Math.PI * 2);
+                g.fill();
+                g.fillStyle = 'rgba(255,255,255,0.8)';
+                g.beginPath();
+                g.arc(bx - 4, by - 5, 3.2, 0, Math.PI * 2);
+                g.fill();
+            };
+            drawBerry(-15, 14);
+            drawBerry(15, 17);
+        }
+
+        g.restore();
+    }
+
+    drawSlotPanel(now) {
         const ctx = this.ctx;
         const w = this.canvas.width;
         const h = this.canvas.height;
+        const elapsed = now - this.slotStartTime;
 
-        const grad = ctx.createLinearGradient(0, 0, 0, h);
-        grad.addColorStop(0, '#14052e');
-        grad.addColorStop(1, '#06152c');
-        ctx.fillStyle = grad;
+        const isReach = this.reelStopped[0] && this.reelStopped[1] && !this.reelStopped[2];
+        const isSuper = this.slotWinnerIndex <= 1;
+
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
+        bgGrad.addColorStop(0, '#180536');
+        bgGrad.addColorStop(0.5, '#0b1038');
+        bgGrad.addColorStop(1, '#1a062c');
+        ctx.fillStyle = bgGrad;
         ctx.fillRect(0, 0, w, h);
 
-        const cx = w / 2;
-        const cy = h / 2 + 10;
-        const radius = 92;
-        const segCount = this.rouletteSegments.length;
-        const sliceAngle = (Math.PI * 2) / segCount;
-
-        // ルーレット円盤描画
-        for (let i = 0; i < segCount; i++) {
-            const seg = this.rouletteSegments[i];
-            const start = this.rouletteAngle + i * sliceAngle;
-            const end = start + sliceAngle;
-            const isWinner = this.rouletteResolved && i === this.rouletteTargetIndex;
-
-            ctx.beginPath();
-            ctx.moveTo(cx, cy);
-            ctx.arc(cx, cy, radius, start, end);
-            ctx.closePath();
-            ctx.fillStyle = isWinner
-                ? (Math.floor(now / 110) % 2 === 0 ? '#ffffff' : seg.color)
-                : (i % 2 === 0 ? '#18144a' : '#261348');
-            ctx.fill();
-
-            ctx.strokeStyle = seg.color;
-            ctx.lineWidth = 2.5;
-            ctx.stroke();
-
-            // セクターラベル
+        if (this.slotResolved || (isReach && isSuper)) {
             ctx.save();
-            ctx.translate(cx, cy);
-            ctx.rotate(start + sliceAngle / 2);
-            ctx.textAlign = 'right';
-            ctx.font = 'bold 14px sans-serif';
-            ctx.fillStyle = isWinner ? '#09091a' : seg.color;
-            ctx.fillText(seg.label, radius - 10, 5);
+            ctx.translate(w / 2, h / 2 + 12);
+            ctx.rotate(now * 0.0025);
+            const rayCount = 16;
+            const winColor = this.slotSymbols[this.slotWinnerIndex].color;
+            ctx.fillStyle = this.slotResolved ? 'rgba(255, 216, 89, 0.22)' : 'rgba(255, 42, 165, 0.16)';
+            for (let i = 0; i < rayCount; i++) {
+                const a = (i / rayCount) * Math.PI * 2;
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.arc(0, 0, 380, a, a + (Math.PI / rayCount));
+                ctx.closePath();
+                ctx.fill();
+            }
             ctx.restore();
+
+            if (Math.floor(now / 90) % 2 === 0) {
+                ctx.strokeStyle = winColor;
+                ctx.lineWidth = 10;
+                ctx.strokeRect(5, 5, w - 10, h - 10);
+            }
         }
 
-        // 中央ハブ
-        ctx.beginPath();
-        ctx.arc(cx, cy, 22, 0, Math.PI * 2);
-        ctx.fillStyle = '#090e2b';
+        const frameX = 46;
+        const frameY = 58;
+        const frameW = w - 92;
+        const frameH = 216;
+
+        this.drawRoundRectPath(ctx, frameX, frameY, frameW, frameH, 16);
+        ctx.fillStyle = '#090b20';
         ctx.fill();
-        ctx.strokeStyle = '#ffd859';
-        ctx.lineWidth = 3;
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = this.slotResolved ? '#ffd859' : '#00f0ff';
         ctx.stroke();
 
-        // 上側インジケーター針
-        ctx.beginPath();
-        ctx.moveTo(cx, cy - radius + 6);
-        ctx.lineTo(cx - 11, cy - radius - 12);
-        ctx.lineTo(cx + 11, cy - radius - 12);
-        ctx.closePath();
-        ctx.fillStyle = '#ffd859';
-        ctx.fill();
+        const bulbCount = 14;
+        const chaseStep = Math.floor(now / 85) % 3;
+        for (let i = 0; i < bulbCount; i++) {
+            const bx = frameX + 22 + (i * (frameW - 44)) / (bulbCount - 1);
+            const lit = (i % 3 === chaseStep) || this.slotResolved;
+            const bulbColor = i % 2 === 0 ? '#ffd859' : '#ff2aa5';
+            ctx.fillStyle = lit ? bulbColor : '#282d4d';
+            ctx.beginPath();
+            ctx.arc(bx, frameY - 12, 5.5, 0, Math.PI * 2);
+            ctx.arc(bx, frameY + frameH + 12, 5.5, 0, Math.PI * 2);
+            ctx.fill();
+        }
 
-        // 上部タイトル / 当選結果
+        const reelW = 158;
+        const reelH = 186;
+        const reelGap = 18;
+        const startX = (w - (reelW * 3 + reelGap * 2)) / 2;
+        const reelY = frameY + 15;
+        const cellH = 88;
+        const count = this.slotSymbols.length;
+
+        for (let r = 0; r < 3; r++) {
+            const rx = startX + r * (reelW + reelGap);
+
+            ctx.save();
+            this.drawRoundRectPath(ctx, rx, reelY, reelW, reelH, 10);
+            ctx.clip();
+
+            const drumGrad = ctx.createLinearGradient(0, reelY, 0, reelY + reelH);
+            drumGrad.addColorStop(0, '#b5bfd9');
+            drumGrad.addColorStop(0.5, '#ffffff');
+            drumGrad.addColorStop(1, '#b5bfd9');
+            ctx.fillStyle = drumGrad;
+            ctx.fillRect(rx, reelY, reelW, reelH);
+
+            let bouncePx = 0;
+            if (this.reelStopped[r]) {
+                const sinceStop = elapsed - this.reelStopTimes[r];
+                if (sinceStop >= 0 && sinceStop < 180) {
+                    bouncePx = Math.sin((sinceStop / 180) * Math.PI) * 11;
+                }
+            }
+
+            const pos = this.reelCurrentPos[r];
+            const baseIndex = Math.floor(pos);
+            const frac = pos - baseIndex;
+            const centerY = reelY + reelH / 2 + bouncePx;
+
+            for (let offset = -1; offset <= 2; offset++) {
+                const symIdx = (((baseIndex + offset) % count) + count) % count;
+                const sym = this.slotSymbols[symIdx];
+                const drawY = centerY + (offset - frac) * cellH;
+                if (drawY < reelY - cellH || drawY > reelY + reelH + cellH) continue;
+
+                const sprite = this.symbolSprites[sym.id];
+                let scale = 1.0;
+                if (this.slotResolved && offset === 0) {
+                    scale = 1.08 + Math.sin(now * 0.015) * 0.08;
+                }
+                const drawSize = 84 * scale;
+                ctx.drawImage(
+                    sprite,
+                    rx + reelW / 2 - drawSize / 2,
+                    drawY - drawSize / 2,
+                    drawSize,
+                    drawSize
+                );
+            }
+
+            const shadeTop = ctx.createLinearGradient(0, reelY, 0, reelY + 42);
+            shadeTop.addColorStop(0, 'rgba(6, 10, 30, 0.72)');
+            shadeTop.addColorStop(1, 'rgba(6, 10, 30, 0)');
+            ctx.fillStyle = shadeTop;
+            ctx.fillRect(rx, reelY, reelW, 42);
+
+            const shadeBot = ctx.createLinearGradient(0, reelY + reelH - 42, 0, reelY + reelH);
+            shadeBot.addColorStop(0, 'rgba(6, 10, 30, 0)');
+            shadeBot.addColorStop(1, 'rgba(6, 10, 30, 0.72)');
+            ctx.fillStyle = shadeBot;
+            ctx.fillRect(rx, reelY + reelH - 42, reelW, 42);
+
+            ctx.restore();
+
+            this.drawRoundRectPath(ctx, rx, reelY, reelW, reelH, 10);
+            ctx.lineWidth = this.reelStopped[r] ? 3.5 : 2.5;
+            ctx.strokeStyle = this.reelStopped[r] ? '#ffd859' : '#00f0ff';
+            ctx.stroke();
+        }
+
+        const payY = reelY + reelH / 2;
+        ctx.strokeStyle = this.slotResolved ? '#ffd859' : 'rgba(255, 42, 165, 0.85)';
+        ctx.lineWidth = this.slotResolved ? 4 : 2;
+        ctx.beginPath();
+        ctx.moveTo(frameX + 8, payY);
+        ctx.lineTo(startX - 4, payY);
+        ctx.moveTo(startX + reelW * 3 + reelGap * 2 + 4, payY);
+        ctx.lineTo(frameX + frameW - 8, payY);
+        ctx.stroke();
+
+        // 上部ヘッダーテキスト（カタカナ）
         ctx.textAlign = 'center';
-        ctx.font = 'bold 20px sans-serif';
-        if (this.rouletteResolved) {
-            const won = this.rouletteSegments[this.rouletteTargetIndex];
+        ctx.font = 'bold 24px sans-serif';
+        if (this.slotResolved) {
+            const won = this.slotSymbols[this.slotWinnerIndex];
             ctx.fillStyle = won.color;
-            ctx.fillText(`WIN : ${won.label}!`, cx, 26);
+            ctx.shadowColor = won.color;
+            ctx.shadowBlur = 12;
+            ctx.fillText(`★ ${won.label} ★`, w / 2, 34);
+            ctx.shadowBlur = 0;
+
+            for (let i = 0; i < this.confetti.length; i++) {
+                const c = this.confetti[i];
+                ctx.save();
+                ctx.translate(c.x, c.y);
+                ctx.rotate(c.rot);
+                ctx.fillStyle = c.color;
+                ctx.fillRect(-c.size / 2, -c.size / 3, c.size, c.size * 0.65);
+                ctx.restore();
+            }
+        } else if (isReach) {
+            ctx.fillStyle = Math.floor(now / 110) % 2 === 0 ? '#ffd859' : '#ff2aa5';
+            ctx.fillText(isSuper ? '⚡ スーパーリーチ!! ⚡' : '★ チャンスリーチ! ★', w / 2, 34);
         } else {
-            ctx.fillStyle = '#e08aff';
-            ctx.fillText('★ ARCANA ROULETTE ★', cx, 26);
+            ctx.fillStyle = '#00f0ff';
+            ctx.fillText('★ アルカナ スロット ★', w / 2, 34);
         }
 
         ctx.strokeStyle = '#c44dff';
         ctx.lineWidth = 6;
-        ctx.strokeRect(4, 4, w - 8, h - 8);
+        ctx.strokeRect(3, 3, w - 6, h - 6);
 
         this.panelTexture.needsUpdate = true;
     }
@@ -317,73 +718,78 @@ class ArcadeEffects {
 
         const grad = ctx.createLinearGradient(0, 0, 0, h);
         grad.addColorStop(0, '#070a24');
-        grad.addColorStop(0.5, '#120b38');
+        grad.addColorStop(0.5, '#130b3d');
         grad.addColorStop(1, '#051526');
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, w, h);
 
-        ctx.strokeStyle = 'rgba(0, 240, 255, 0.16)';
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.14)';
         ctx.lineWidth = 1;
-        for (let x = 0; x <= w; x += 32) {
+        for (let x = 0; x <= w; x += 40) {
             ctx.beginPath();
             ctx.moveTo(x, 0);
             ctx.lineTo(x, h);
             ctx.stroke();
         }
-        for (let y = 0; y <= h; y += 32) {
+        for (let y = 0; y <= h; y += 40) {
             ctx.beginPath();
             ctx.moveTo(0, y);
             ctx.lineTo(w, y);
             ctx.stroke();
         }
 
+        ctx.globalAlpha = 0.85;
+        ctx.drawImage(this.symbolSprites.seven, 28, 108, 72, 72);
+        ctx.drawImage(this.symbolSprites.crown, w - 100, 108, 72, 72);
+        ctx.globalAlpha = 1.0;
+
         const cx = w / 2;
-        const cy = h / 2;
+        const cy = h / 2 + 4;
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(this.phase * 0.35);
-        ctx.strokeStyle = 'rgba(255, 42, 165, 0.45)';
+        ctx.strokeStyle = 'rgba(255, 42, 165, 0.48)';
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.arc(0, 0, 86, 0, Math.PI * 2);
+        ctx.arc(0, 0, 104, 0, Math.PI * 2);
         ctx.stroke();
 
-        ctx.setLineDash([12, 8]);
-        ctx.strokeStyle = 'rgba(0, 240, 255, 0.7)';
-        ctx.lineWidth = 2;
+        ctx.setLineDash([14, 10]);
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.72)';
+        ctx.lineWidth = 2.5;
         ctx.beginPath();
-        ctx.arc(0, 0, 72, 0, Math.PI * 2);
+        ctx.arc(0, 0, 88, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
 
         ctx.textAlign = 'center';
-        ctx.font = 'bold 22px sans-serif';
+        ctx.font = 'bold 24px sans-serif';
         ctx.fillStyle = '#a8f8ff';
-        ctx.fillText('NEON ARCANA ★ PUSHER', cx, 36);
+        ctx.fillText('ネオン アルカナ ★ スロット', cx, 40);
 
         const activeBanner = now < this.bannerExpire;
-        ctx.font = 'bold 34px sans-serif';
+        ctx.font = 'bold 38px sans-serif';
         ctx.fillStyle = activeBanner ? this.bannerColor : '#ffd859';
         ctx.shadowColor = activeBanner ? this.bannerColor : '#ff2aa5';
-        ctx.shadowBlur = 12;
+        ctx.shadowBlur = 14;
         const mainText = activeBanner
             ? this.bannerText
-            : `CREDIT : ${String(score).padStart(4, '0')}`;
-        ctx.fillText(mainText, cx, 136);
+            : `クレジット : ${String(score).padStart(4, '0')}`;
+        ctx.fillText(mainText, cx, 168);
         ctx.shadowBlur = 0;
 
-        ctx.font = 'bold 18px sans-serif';
+        ctx.font = 'bold 17px sans-serif';
         if (sideGuardActive) {
             ctx.fillStyle = '#38d9ff';
-            ctx.fillText(`SIDE SHIELD ACTIVE : ${guardRemainingSec}s`, cx, 214);
+            ctx.fillText(`🛡 サイドガード：あと ${guardRemainingSec}びょう`, cx, 276);
         } else {
-            ctx.fillStyle = '#ff6fe2';
-            ctx.fillText('PURPLE:ROULETTE  RED:+20  GREEN:100  BLUE:SHIELD', cx, 214);
+            ctx.fillStyle = '#ff85e6';
+            ctx.fillText('パープル:スロット  レッド:+20  グリーン:ビッグ  ブルー:ガード', cx, 276);
         }
 
         ctx.strokeStyle = '#00f0ff';
         ctx.lineWidth = 6;
-        ctx.strokeRect(4, 4, w - 8, h - 8);
+        ctx.strokeRect(3, 3, w - 6, h - 6);
 
         this.panelTexture.needsUpdate = true;
     }

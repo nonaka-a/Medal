@@ -44,11 +44,11 @@ let isAutoMode = false;
 let isHoldingShoot = false;
 let lastAutoShootTime = 0;
 
-// カメラワーク制御（筐体外ドラッグ用）
-const camTarget = new THREE.Vector3(0, -1.8, -0.3);
-const camDistance = 13.78;
+// カメラワーク制御（筐体全体が画面内に綺麗に収まるデフォルト角度）
+const camTarget = new THREE.Vector3(0, 0.35, 0.25);
+const baseCamDistance = 15.2;
 const defaultCamYaw = 0;
-const defaultCamPitch = 0.924;
+const defaultCamPitch = 0.60;
 let camYaw = defaultCamYaw;
 let camPitch = defaultCamPitch;
 
@@ -77,7 +77,7 @@ function init() {
 
     scene = new THREE.Scene();
     scene.background = null;
-    scene.fog = new THREE.FogExp2(0x05081d, 0.014);
+    scene.fog = new THREE.FogExp2(0x05081d, 0.012);
 
     camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 100);
 
@@ -111,10 +111,16 @@ function init() {
     animate();
 }
 
+function getEffectiveCamDistance() {
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    return aspect < 0.85 ? baseCamDistance * 1.28 : baseCamDistance;
+}
+
 function updateCameraTransform() {
-    const x = camTarget.x + camDistance * Math.cos(camPitch) * Math.sin(camYaw);
-    const y = camTarget.y + camDistance * Math.sin(camPitch);
-    const z = camTarget.z + camDistance * Math.cos(camPitch) * Math.cos(camYaw);
+    const dist = getEffectiveCamDistance();
+    const x = camTarget.x + dist * Math.cos(camPitch) * Math.sin(camYaw);
+    const y = camTarget.y + dist * Math.sin(camPitch);
+    const z = camTarget.z + dist * Math.cos(camPitch) * Math.cos(camYaw);
 
     camera.position.set(x, y, z);
     camera.lookAt(camTarget);
@@ -166,7 +172,7 @@ function bindEvents() {
             }
             if (hasDraggedCamera) {
                 camYaw = Math.max(-0.68, Math.min(0.68, dragStartYaw - dx * 0.0045));
-                camPitch = Math.max(0.42, Math.min(1.22, dragStartPitch + dy * 0.0038));
+                camPitch = Math.max(0.34, Math.min(1.15, dragStartPitch + dy * 0.0038));
                 updateCameraTransform();
             }
             return;
@@ -225,7 +231,7 @@ function bindEvents() {
             audioManager.unlock();
             isAutoMode = !isAutoMode;
             autoBtn.classList.toggle('active', isAutoMode);
-            autoBtn.textContent = isAutoMode ? 'AUTO ON' : 'AUTO OFF';
+            autoBtn.textContent = isAutoMode ? 'オート オン' : 'オート オフ';
         });
     }
 
@@ -235,7 +241,7 @@ function bindEvents() {
             e.stopPropagation();
             const muted = audioManager.toggleMute();
             muteBtn.classList.toggle('muted', muted);
-            muteBtn.textContent = muted ? '🔇 MUTE' : '🔊 SOUND';
+            muteBtn.textContent = muted ? '🔇 ミュート' : '🔊 サウンド';
         });
     }
 }
@@ -370,7 +376,7 @@ function shootCoin() {
 
     const maxSpawnX = (tableWidthBack / 2) - 0.3;
     const spawnX = lastTargetXRatio * maxSpawnX;
-    const spawnY = 3.6;
+    const spawnY = 2.88;
     const spawnZ = backWallZ + 0.3;
 
     const medal = createMedalData(
@@ -379,7 +385,7 @@ function shootCoin() {
         false, type, false
     );
     medal.vx = (Math.random() - 0.5) * 0.01;
-    medal.vy = -0.05;
+    medal.vy = -0.04;
     medal.vz = 0.03;
     medal.vrx = (Math.random() - 0.5) * 0.4;
     medal.vry = (Math.random() - 0.5) * 0.4;
@@ -399,12 +405,12 @@ function dropCoinShower(count, intervalMs = 80, includeSpecial = false) {
                 dropType = specialPool[Math.floor(Math.random() * specialPool.length)];
             }
             const medal = createMedalData(
-                spawnX, 3.8 + Math.random() * 0.4, spawnZ,
+                spawnX, 3.0 + Math.random() * 0.35, spawnZ,
                 Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI,
                 false, dropType, false
             );
             medal.vx = (Math.random() - 0.5) * 0.005;
-            medal.vy = -0.04;
+            medal.vy = -0.035;
             medal.vz = 0.02;
             medals.push(medal);
         }, i * intervalMs);
@@ -414,7 +420,7 @@ function dropCoinShower(count, intervalMs = 80, includeSpecial = false) {
 // 赤メダル効果：20枚の通常メダルを一気に降らせる
 function triggerRedEffect() {
     feverEndTime = Math.max(feverEndTime, Date.now() + 3000);
-    effects.setBanner('RED SHOWER +20!', '#ff2a55', 4000);
+    effects.setBanner('レッドシャワー ＋20！', '#ff2a55', 4000);
     effects.triggerShake(0.14);
     dropCoinShower(20, 80, false);
 }
@@ -422,13 +428,13 @@ function triggerRedEffect() {
 // 緑メダル効果：100枚分の価値がある巨大メダルをフィールド上部から降らせる
 function triggerGreenEffect() {
     feverEndTime = Math.max(feverEndTime, Date.now() + 3000);
-    effects.setBanner('GIANT MEDAL DROP!', '#14ff8c', 4500);
+    effects.setBanner('ビッグメダル とうじょう！', '#14ff8c', 4500);
     effects.triggerShake(0.2);
 
     const spawnX = (Math.random() - 0.5) * 1.0;
     const spawnZ = pusherCenterZ + pusherLength / 2 + 0.4;
     const medal = createMedalData(
-        spawnX, 4.2, spawnZ,
+        spawnX, 3.5, spawnZ,
         Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI,
         false, 'gold', true
     );
@@ -442,38 +448,30 @@ function triggerGreenEffect() {
 function triggerBlueEffect() {
     sideGuardActive = true;
     sideGuardEndTime = Date.now() + sideGuardDurationMs;
-    effects.setBanner('SIDE SHIELD ACTIVE!', '#00d9ff', 3500);
+    effects.setBanner('サイドガード はつどう！', '#00d9ff', 3500);
 }
 
-// 紫メダル効果：ディスプレイでルーレットを回し結果に応じて報酬発動
+// 紫メダル効果：ディスプレイで3リールスロットを回し結果に応じて豪華報酬発動
 function triggerPurpleEffect() {
-    feverEndTime = Math.max(feverEndTime, Date.now() + 4500);
-    effects.startRoulette((result) => {
-        applyRouletteReward(result);
-    });
+    feverEndTime = Math.max(feverEndTime, Date.now() + 5000);
+    effects.startSlot((result) => {
+        applySlotReward(result);
+    }, audioManager);
 }
 
-function applyRouletteReward(result) {
-    feverEndTime = Math.max(feverEndTime, Date.now() + 3500);
-    audioManager.playCoin(0.65, true);
+function applySlotReward(result) {
+    feverEndTime = Math.max(feverEndTime, Date.now() + 4000);
 
     switch (result.id) {
-        case 'drop15':
-            effects.setBanner('ROULETTE: +15 DROP!', result.color, 3500);
-            dropCoinShower(15, 75, false);
-            break;
-        case 'drop30':
-            effects.setBanner('ROULETTE: +30 DROP!', result.color, 4000);
-            effects.triggerShake(0.18);
-            dropCoinShower(30, 60, false);
-            break;
         case 'jackpot':
-            medalScore += 50;
+            medalScore += 100;
             updateUI();
-            effects.setBanner('ROULETTE JP +50!!', result.color, 4500);
-            effects.triggerShake(0.26);
-            effects.spawnBurst(0, 1.4, 2.6, 0xffd859, 32);
-            triggerWinEffect('+50 ROULETTE JP!', window.innerWidth * 0.5, window.innerHeight * 0.36, '#ffd859');
+            effects.setBanner('★ 777 ジャックポット ＋100!! ★', result.color, 5000);
+            effects.triggerShake(0.32);
+            effects.spawnBurst(0, 1.8, 2.2, 0xffd859, 36);
+            effects.spawnBurst(-1.5, 2.2, 0.5, 0xff2aa5, 24);
+            effects.spawnBurst(1.5, 2.2, 0.5, 0x00f0ff, 24);
+            triggerWinEffect('777 ジャックポット ＋100！', window.innerWidth * 0.5, window.innerHeight * 0.34, '#ff3366');
             break;
         case 'giant':
             triggerGreenEffect();
@@ -481,9 +479,21 @@ function applyRouletteReward(result) {
         case 'shield':
             triggerBlueEffect();
             break;
+        case 'drop30':
+            effects.setBanner('スロット：＋30 まい！', result.color, 4000);
+            effects.triggerShake(0.18);
+            effects.spawnBurst(0, 2.0, -1.0, 0xffaa22, 24);
+            dropCoinShower(30, 60, false);
+            break;
+        case 'drop15':
+            effects.setBanner('スロット：＋15 まい！', result.color, 3500);
+            effects.spawnBurst(0, 2.0, -1.0, 0xffe066, 18);
+            dropCoinShower(15, 75, false);
+            break;
         case 'fever':
-            effects.setBanner('ROULETTE: FEVER MIX!', result.color, 4500);
-            effects.triggerShake(0.2);
+            effects.setBanner('スロット：フィーバーミックス!!', result.color, 4500);
+            effects.triggerShake(0.22);
+            effects.spawnBurst(0, 2.0, 0.0, 0xff4da6, 26);
             dropCoinShower(12, 95, true);
             break;
         default:
@@ -542,6 +552,7 @@ function onWindowResize() {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    updateCameraTransform();
 }
 
 function buildSpatialGrid() {
@@ -599,7 +610,7 @@ function updatePhysics() {
             const pct = Math.max(0, Math.min(100, ((sideGuardEndTime - nowMs) / sideGuardDurationMs) * 100));
             shieldBarEl.style.width = `${pct}%`;
             const textNode = shieldTimerEl.querySelector('.shield-sec');
-            if (textNode) textNode.textContent = `${guardRemainingSec}s`;
+            if (textNode) textNode.textContent = `${guardRemainingSec}びょう`;
         } else {
             shieldTimerEl.classList.remove('active');
         }
@@ -896,34 +907,34 @@ function updatePhysics() {
                 updateUI();
 
                 const screenPos = getScreenPosition(m.x, m.y, m.z);
-                let effectText = `+${addScore}`;
+                let effectText = `＋${addScore}`;
                 let effectColor = '#ffd859';
                 let burstHex = 0xffd859;
 
                 if (m.isGiant) {
-                    effectText = '+100 JACKPOT!';
+                    effectText = '＋100 ジャックポット！';
                     effectColor = '#ffd859';
                     burstHex = 0xffd859;
                     feverEndTime = Math.max(feverEndTime, nowMs + 3500);
-                    effects.setBanner('JACKPOT +100!!', '#ffd859', 4500);
+                    effects.setBanner('ジャックポット ＋100!!', '#ffd859', 4500);
                     effects.triggerShake(0.28);
                 } else if (m.type === 'red') {
-                    effectText = '+1 RED SHOWER!';
+                    effectText = '＋1 レッドシャワー！';
                     effectColor = '#ff2a55';
                     burstHex = 0xff2a55;
                     triggerRedEffect();
                 } else if (m.type === 'green') {
-                    effectText = '+1 GIANT DROP!';
+                    effectText = '＋1 ビッグメダル！';
                     effectColor = '#14ff8c';
                     burstHex = 0x14ff8c;
                     triggerGreenEffect();
                 } else if (m.type === 'blue') {
-                    effectText = '+1 SIDE SHIELD!';
+                    effectText = '＋1 サイドガード！';
                     effectColor = '#00d9ff';
                     burstHex = 0x00d9ff;
                     triggerBlueEffect();
                 } else if (m.type === 'purple') {
-                    effectText = '+1 ROULETTE!';
+                    effectText = '＋1 スロットチャンス！';
                     effectColor = '#c44dff';
                     burstHex = 0xc44dff;
                     triggerPurpleEffect();
@@ -936,7 +947,6 @@ function updatePhysics() {
                 m.isWinFalling = true;
                 m.onPusher = false;
 
-                // 手前トレイ側へしっかり飛び出して回転落下するように調整
                 m.vy = 0.032;
                 m.vz = 0.068 + Math.random() * 0.025;
                 m.vx = (Math.random() - 0.5) * 0.015;
@@ -976,7 +986,7 @@ function animate() {
     }
 
     const guardRemainingSec = updatePhysics();
-    const isFever = sideGuardActive || Date.now() < feverEndTime || effects.rouletteActive;
+    const isFever = sideGuardActive || Date.now() < feverEndTime || effects.slotActive;
 
     if (cabinet && cabinet.userData.updateCabinet) {
         cabinet.userData.updateCabinet(nowPerf * 0.001, lastTargetXRatio, isFever);
