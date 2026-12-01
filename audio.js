@@ -170,4 +170,9 @@ class AudioManager {
             this.playTone(1046.5, 0.24, 'triangle', 0.15, 0.18);
         }
     }
+
+    playSlotMiss() {
+        this.playTone(260, 0.14, 'sawtooth', 0.09, 0);
+        this.playTone(180, 0.26, 'sawtooth', 0.09, 0.12);
+    }
 }

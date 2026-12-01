@@ -37,6 +37,7 @@ class ArcadeEffects {
         // スロット状態管理
         this.slotActive = false;
         this.slotResolved = false;
+        this.slotIsWin = false;
         this.slotQueue = [];
         this.slotStartTime = 0;
         this.slotHoldEnd = 0;
@@ -48,6 +49,7 @@ class ArcadeEffects {
         this.reelStartOffsets = [0, 2, 4];
         this.reelCurrentPos = [0, 2, 4];
         this.reelTargetPos = [0, 0, 0];
+        this.reelTargets = [0, 0, 0];
         this.reachPlayed = false;
 
         // スロット当選時の2D紙吹雪バッファ
@@ -144,16 +146,37 @@ class ArcadeEffects {
         this.reelStopped = [false, false, false];
         this.reachPlayed = false;
 
-        this.slotWinnerIndex = this.pickWeightedWinner();
-        const isSuper = this.slotWinnerIndex <= 1;
-        this.reelStopTimes = [950, 1700, isSuper ? 3150 : 2600];
-
         const count = this.slotSymbols.length;
-        const loops = [3, 5, isSuper ? 9 : 7];
+
+        // 約72%で当たり、約28%でハズレ（うち7割は惜しいリーチハズレ）
+        if (Math.random() < 0.72) {
+            this.slotIsWin = true;
+            this.slotWinnerIndex = this.pickWeightedWinner();
+            this.reelTargets = [this.slotWinnerIndex, this.slotWinnerIndex, this.slotWinnerIndex];
+        } else {
+            this.slotIsWin = false;
+            this.slotWinnerIndex = 0;
+            if (Math.random() < 0.7) {
+                const r0 = Math.floor(Math.random() * count);
+                const r2 = (r0 + 1 + Math.floor(Math.random() * (count - 1))) % count;
+                this.reelTargets = [r0, r0, r2];
+            } else {
+                const r0 = Math.floor(Math.random() * count);
+                const r1 = (r0 + 1 + Math.floor(Math.random() * (count - 1))) % count;
+                const r2 = (r1 + 1 + Math.floor(Math.random() * (count - 1))) % count;
+                this.reelTargets = [r0, r1, r2];
+            }
+        }
+
+        const isReachSpin = this.reelTargets[0] === this.reelTargets[1];
+        const isSuper = isReachSpin && this.reelTargets[0] <= 1;
+        this.reelStopTimes = [950, 1700, isSuper ? 3150 : (isReachSpin ? 2700 : 2300)];
+
+        const loops = [3, 5, isSuper ? 9 : (isReachSpin ? 7 : 6)];
         for (let i = 0; i < 3; i++) {
             const startMod = ((Math.round(this.reelCurrentPos[i]) % count) + count) % count;
             this.reelStartOffsets[i] = startMod;
-            this.reelTargetPos[i] = loops[i] * count + this.slotWinnerIndex;
+            this.reelTargetPos[i] = loops[i] * count + this.reelTargets[i];
         }
 
         if (this.slotAudio && this.slotAudio.playSlotStart) {
@@ -226,7 +249,7 @@ class ArcadeEffects {
                         if (this.slotAudio && this.slotAudio.playSlotStop) {
                             this.slotAudio.playSlotStop(i);
                         }
-                        if (i === 1 && !this.reachPlayed) {
+                        if (i === 1 && !this.reachPlayed && this.reelTargets[0] === this.reelTargets[1]) {
                             this.reachPlayed = true;
                             if (this.slotAudio && this.slotAudio.playSlotReach) {
                                 this.slotAudio.playSlotReach();
@@ -237,30 +260,44 @@ class ArcadeEffects {
 
                 if (this.reelStopped[0] && this.reelStopped[1] && this.reelStopped[2]) {
                     this.slotResolved = true;
-                    this.slotHoldEnd = now + 1700;
-                    this.resetConfetti();
 
-                    const sym = this.slotSymbols[this.slotWinnerIndex];
-                    if (this.slotAudio && this.slotAudio.playSlotWin) {
-                        this.slotAudio.playSlotWin(sym.id === 'seven' || sym.id === 'crown');
-                    }
-                    if (this.slotCallback) {
-                        this.slotCallback({
-                            id: sym.rewardId,
-                            symbolId: sym.id,
-                            label: sym.label,
-                            color: sym.color
-                        });
+                    if (this.slotIsWin) {
+                        this.slotHoldEnd = now + 1700;
+                        this.resetConfetti();
+
+                        const sym = this.slotSymbols[this.slotWinnerIndex];
+                        if (this.slotAudio && this.slotAudio.playSlotWin) {
+                            this.slotAudio.playSlotWin(sym.id === 'seven' || sym.id === 'crown');
+                        }
+                        if (this.slotCallback) {
+                            this.slotCallback({
+                                isMiss: false,
+                                id: sym.rewardId,
+                                symbolId: sym.id,
+                                label: sym.label,
+                                color: sym.color
+                            });
+                        }
+                    } else {
+                        this.slotHoldEnd = now + 1200;
+                        if (this.slotAudio && this.slotAudio.playSlotMiss) {
+                            this.slotAudio.playSlotMiss();
+                        }
+                        if (this.slotCallback) {
+                            this.slotCallback({ isMiss: true });
+                        }
                     }
                 }
             } else {
-                // 紙吹雪の更新
-                for (let i = 0; i < this.confetti.length; i++) {
-                    const c = this.confetti[i];
-                    c.x += c.vx;
-                    c.y += c.vy;
-                    c.vy += 0.25;
-                    c.rot += 0.15;
+                // 当選時のみ紙吹雪の更新
+                if (this.slotIsWin) {
+                    for (let i = 0; i < this.confetti.length; i++) {
+                        const c = this.confetti[i];
+                        c.x += c.vx;
+                        c.y += c.vy;
+                        c.vy += 0.25;
+                        c.rot += 0.15;
+                    }
                 }
 
                 if (now >= this.slotHoldEnd) {
@@ -531,8 +568,9 @@ class ArcadeEffects {
         const h = this.canvas.height;
         const elapsed = now - this.slotStartTime;
 
-        const isReach = this.reelStopped[0] && this.reelStopped[1] && !this.reelStopped[2];
-        const isSuper = this.slotWinnerIndex <= 1;
+        const isReach = this.reelStopped[0] && this.reelStopped[1] && !this.reelStopped[2] && (this.reelTargets[0] === this.reelTargets[1]);
+        const isSuper = isReach && this.reelTargets[0] <= 1;
+        const isWinResolved = this.slotResolved && this.slotIsWin;
 
         const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
         bgGrad.addColorStop(0, '#180536');
@@ -541,13 +579,15 @@ class ArcadeEffects {
         ctx.fillStyle = bgGrad;
         ctx.fillRect(0, 0, w, h);
 
-        if (this.slotResolved || (isReach && isSuper)) {
+        if (isWinResolved || (isReach && isSuper)) {
             ctx.save();
             ctx.translate(w / 2, h / 2 + 12);
             ctx.rotate(now * 0.0025);
             const rayCount = 16;
-            const winColor = this.slotSymbols[this.slotWinnerIndex].color;
-            ctx.fillStyle = this.slotResolved ? 'rgba(255, 216, 89, 0.22)' : 'rgba(255, 42, 165, 0.16)';
+            const flashColor = isWinResolved
+                ? this.slotSymbols[this.slotWinnerIndex].color
+                : this.slotSymbols[this.reelTargets[0]].color;
+            ctx.fillStyle = isWinResolved ? 'rgba(255, 216, 89, 0.22)' : 'rgba(255, 42, 165, 0.16)';
             for (let i = 0; i < rayCount; i++) {
                 const a = (i / rayCount) * Math.PI * 2;
                 ctx.beginPath();
@@ -559,7 +599,7 @@ class ArcadeEffects {
             ctx.restore();
 
             if (Math.floor(now / 90) % 2 === 0) {
-                ctx.strokeStyle = winColor;
+                ctx.strokeStyle = flashColor;
                 ctx.lineWidth = 10;
                 ctx.strokeRect(5, 5, w - 10, h - 10);
             }
@@ -574,14 +614,14 @@ class ArcadeEffects {
         ctx.fillStyle = '#090b20';
         ctx.fill();
         ctx.lineWidth = 5;
-        ctx.strokeStyle = this.slotResolved ? '#ffd859' : '#00f0ff';
+        ctx.strokeStyle = isWinResolved ? '#ffd859' : (this.slotResolved ? '#5b6999' : '#00f0ff');
         ctx.stroke();
 
         const bulbCount = 14;
         const chaseStep = Math.floor(now / 85) % 3;
         for (let i = 0; i < bulbCount; i++) {
             const bx = frameX + 22 + (i * (frameW - 44)) / (bulbCount - 1);
-            const lit = (i % 3 === chaseStep) || this.slotResolved;
+            const lit = isWinResolved || (!this.slotResolved && i % 3 === chaseStep);
             const bulbColor = i % 2 === 0 ? '#ffd859' : '#ff2aa5';
             ctx.fillStyle = lit ? bulbColor : '#282d4d';
             ctx.beginPath();
@@ -633,7 +673,7 @@ class ArcadeEffects {
 
                 const sprite = this.symbolSprites[sym.id];
                 let scale = 1.0;
-                if (this.slotResolved && offset === 0) {
+                if (isWinResolved && offset === 0) {
                     scale = 1.08 + Math.sin(now * 0.015) * 0.08;
                 }
                 const drawSize = 84 * scale;
@@ -667,8 +707,8 @@ class ArcadeEffects {
         }
 
         const payY = reelY + reelH / 2;
-        ctx.strokeStyle = this.slotResolved ? '#ffd859' : 'rgba(255, 42, 165, 0.85)';
-        ctx.lineWidth = this.slotResolved ? 4 : 2;
+        ctx.strokeStyle = isWinResolved ? '#ffd859' : 'rgba(255, 42, 165, 0.85)';
+        ctx.lineWidth = isWinResolved ? 4 : 2;
         ctx.beginPath();
         ctx.moveTo(frameX + 8, payY);
         ctx.lineTo(startX - 4, payY);
@@ -679,7 +719,7 @@ class ArcadeEffects {
         // 上部ヘッダーテキスト（カタカナ）
         ctx.textAlign = 'center';
         ctx.font = 'bold 24px sans-serif';
-        if (this.slotResolved) {
+        if (isWinResolved) {
             const won = this.slotSymbols[this.slotWinnerIndex];
             ctx.fillStyle = won.color;
             ctx.shadowColor = won.color;
@@ -696,6 +736,9 @@ class ArcadeEffects {
                 ctx.fillRect(-c.size / 2, -c.size / 3, c.size, c.size * 0.65);
                 ctx.restore();
             }
+        } else if (this.slotResolved) {
+            ctx.fillStyle = '#a3b5dc';
+            ctx.fillText('ざんねん… ハズレ！', w / 2, 34);
         } else if (isReach) {
             ctx.fillStyle = Math.floor(now / 110) % 2 === 0 ? '#ffd859' : '#ff2aa5';
             ctx.fillText(isSuper ? '⚡ スーパーリーチ!! ⚡' : '★ チャンスリーチ! ★', w / 2, 34);

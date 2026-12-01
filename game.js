@@ -146,7 +146,12 @@ function bindEvents() {
 
     window.addEventListener('pointerdown', (e) => {
         audioManager.unlock();
-        if (e.target.tagName === 'BUTTON' || e.target.closest('.controls-area') || e.target.closest('.header')) {
+        if (
+            e.target.tagName === 'BUTTON' ||
+            e.target.closest('.controls-area') ||
+            e.target.closest('.header') ||
+            e.target.closest('.slot-list-window')
+        ) {
             return;
         }
 
@@ -197,7 +202,12 @@ function bindEvents() {
     window.addEventListener('pointercancel', handlePointerFinish);
 
     window.addEventListener('dblclick', (e) => {
-        if (e.target.tagName === 'BUTTON' || e.target.closest('.controls-area') || e.target.closest('.header')) {
+        if (
+            e.target.tagName === 'BUTTON' ||
+            e.target.closest('.controls-area') ||
+            e.target.closest('.header') ||
+            e.target.closest('.slot-list-window')
+        ) {
             return;
         }
         if (!isPointerOnCabinet(e.clientX, e.clientY)) {
@@ -242,6 +252,16 @@ function bindEvents() {
             const muted = audioManager.toggleMute();
             muteBtn.classList.toggle('muted', muted);
             muteBtn.textContent = muted ? '🔇 ミュート' : '🔊 サウンド';
+        });
+    }
+
+    const slotListWin = document.getElementById('slot-list-window');
+    const slotListToggle = document.getElementById('slot-list-toggle');
+    if (slotListWin && slotListToggle) {
+        slotListToggle.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const collapsed = slotListWin.classList.toggle('collapsed');
+            slotListToggle.textContent = collapsed ? 'ひらく' : 'とじる';
         });
     }
 }
@@ -361,16 +381,16 @@ function shootCoin() {
     updateUI();
     audioManager.playCoin(0.34, true);
 
-    // 特殊メダル出現抽選（赤2.5%、緑1.5%、青2.0%、紫2.5%）
+    // 特殊メダル出現抽選（赤1.0%、緑0.5%、青0.8%、紫1.2%：合計3.5%）
     let type = 'gold';
     const rand = Math.random();
-    if (rand < 0.025) {
+    if (rand < 0.010) {
         type = 'red';
-    } else if (rand < 0.040) {
+    } else if (rand < 0.015) {
         type = 'green';
-    } else if (rand < 0.060) {
+    } else if (rand < 0.023) {
         type = 'blue';
-    } else if (rand < 0.085) {
+    } else if (rand < 0.035) {
         type = 'purple';
     }
 
@@ -460,6 +480,11 @@ function triggerPurpleEffect() {
 }
 
 function applySlotReward(result) {
+    if (result.isMiss) {
+        effects.setBanner('ハズレ… つぎに きたい！', '#8da4d0', 2400);
+        return;
+    }
+
     feverEndTime = Math.max(feverEndTime, Date.now() + 4000);
 
     switch (result.id) {

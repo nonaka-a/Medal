@@ -155,6 +155,102 @@ body::before {
     transition: width 0.1s linear;
 }
 
+/* 画面右側 スロット効果一覧ウィンドウ */
+.slot-list-window {
+    position: fixed;
+    top: 124px;
+    right: 18px;
+    width: 232px;
+    background: linear-gradient(155deg, rgba(12, 16, 48, 0.9), rgba(26, 10, 52, 0.88));
+    border: 1.5px solid #c44dff;
+    border-radius: 12px;
+    padding: 10px 12px;
+    box-shadow: 0 0 18px rgba(196, 77, 255, 0.35), inset 0 0 12px rgba(0, 240, 255, 0.12);
+    pointer-events: auto;
+    z-index: 4;
+}
+
+.slot-list-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    font-weight: 900;
+    color: #f0b8ff;
+    margin-bottom: 8px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid rgba(196, 77, 255, 0.35);
+}
+
+.slot-list-toggle {
+    cursor: pointer;
+    border: 1px solid rgba(0, 240, 255, 0.6);
+    background: rgba(8, 16, 44, 0.85);
+    color: #9ff3ff;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 800;
+    padding: 2px 8px;
+}
+
+.slot-list-items {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.slot-list-items li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    padding: 4px 6px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.slot-list-items .sym {
+    font-weight: 900;
+    min-width: 48px;
+    text-align: center;
+}
+
+.slot-list-items .sym.seven { color: #ff4775; text-shadow: 0 0 6px rgba(255, 51, 102, 0.6); }
+.slot-list-items .sym.crown { color: #ffd859; }
+.slot-list-items .sym.bell { color: #ffb838; }
+.slot-list-items .sym.diamond { color: #47ebff; }
+.slot-list-items .sym.coin { color: #ffe675; }
+.slot-list-items .sym.cherry { color: #ff6eb8; }
+
+.slot-list-items .desc {
+    color: #e6f6ff;
+    font-weight: 700;
+    text-align: right;
+}
+
+.slot-list-note {
+    margin-top: 6px;
+    font-size: 10px;
+    font-weight: 700;
+    color: #9fb4de;
+    text-align: right;
+}
+
+.slot-list-window.collapsed .slot-list-header {
+    margin-bottom: 0;
+    padding-bottom: 0;
+    border-bottom: none;
+}
+
+.slot-list-window.collapsed .slot-list-items,
+.slot-list-window.collapsed .slot-list-note {
+    display: none;
+}
+
 /* 下部操作コンパネ */
 .controls-area {
     display: flex;
@@ -358,6 +454,22 @@ body::before {
 
     .score-value {
         font-size: 22px;
+    }
+
+    .slot-list-window {
+        top: 108px;
+        right: 10px;
+        width: 176px;
+        padding: 8px 9px;
+    }
+
+    .slot-list-items li {
+        font-size: 10px;
+        padding: 3px 4px;
+    }
+
+    .slot-list-items .sym {
+        min-width: 38px;
     }
 
     .guide-chip {
